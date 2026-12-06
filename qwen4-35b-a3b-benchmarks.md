@@ -336,7 +336,7 @@ snapshot shard path by default.
 
 ## OpenCode configuration
 
-`~/.config/opencode/opencode.json` points the `llamacpp` provider at
+`~/.config/opencode/opencode.json` points the `local` provider at
 `http://127.0.0.1:8080/v1`, which is the same OpenAI-compatible endpoint Strata
 serves. A live test against Strata confirmed:
 
@@ -345,13 +345,14 @@ serves. A live test against Strata confirmed:
   (`enable_thinking`, `preserve_thinking`, `reasoning_effort`) and sampling values
   succeeds and returns both `content` and `reasoning_content`.
 
-Two small corrections were made so the config matches what is actually served:
+Three small corrections were made so the config matches what is actually served:
 
 - `modelID` is now `qwen4-35b-a3b-ud-q4_k_xl` (Strata's real ID; llama.cpp accepts
   any model name, so one config works with both engines).
 - Input capabilities are text-only, because both recommended commands run with
   vision disabled.
+- The provider key was renamed from `llamacpp` to `local`, since Strata is the
+  backend; model references are now `local/qwen4-35b-a3b`.
 
-The provider key remains `llamacpp`, so existing model references such as
-`llamacpp/qwen4-35b-a3b` keep working regardless of which engine is listening on
-port 8080.
+Older sessions that pinned `llamacpp/qwen4-35b-a3b` need to be retargeted to
+`local/qwen4-35b-a3b`.
