@@ -1,77 +1,96 @@
 # qwen4-bench
 
-Benchmark harnesses from the Qwen4-35B-A3B `UD-Q4_K_XL` tuning session on
-2026-12-06 (RTX 3060 Ti 8 GiB, i5-12400, 31 GiB RAM, 131k context).
+Benchmark harnesses and raw data for **Qwen4-35B-A3B** on an 8 GiB RTX 3060 Ti
+(i5-12400, 31 GiB RAM, 131k context), comparing **llama.cpp 13088** with
+**Strata 0.2.29**. Full results and reproduction commands:
+[`qwen4-35b-a3b-benchmarks.md`](./qwen4-35b-a3b-benchmarks.md).
 
-The full results, commands and caveats are in
-[`qwen4-35b-a3b-benchmarks.md`](./qwen4-35b-a3b-benchmarks.md) in this repository.
+## Use this
+
+| Goal | Run | Decode @32k | PPL |
+|---|---|---:|---:|
+| Fastest (recommended) | Strata + `GSQ-RCO-IQ3_XXS`, fp16 KV, DFlash2 | **128.3 t/s** (int8/MTP 3: 132.0, a tie) | 6.6127 |
+| Best quality | Strata + `UD-Q4_K_XL`, fp16 KV, DFlash2 | 94.0 t/s | **6.5555** |
+| llama.cpp | GSQ IQ3_XXS, q4_0 KV, `ncmoe 25`, no spec | 46.1 t/s | 6.6127 |
+
+```bash
+# recommended
+strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
+  --context 131072 --kv fp16 --drafting dflash2 --vision off \
+  --set vram-reserve-mib=128 --tune skip --no-tui --yes
+strata bench run --url http://127.0.0.1:8080 --out logs/std_gsq_fp16_dflash2
+strata launch --stop
+```
+
+GSQ is 36% faster than Q4_K_XL for 0.9% worse perplexity (inside the error bar).
+Q5_K_XL is slower than Q4 with no measurable quality gain. Q8_K_XL cannot fit
+this machine (62 GB of weights against 39 GB of RAM+VRAM) and is not benchmarked.
 
 ## Scripts
 
-### `bench_llamacpp.py`
+| File | Purpose |
+|---|---|
+| `bench_server.py` | Fixed-prompt client for `llama serve` or an already-running Strata; PP/TG/TTFT, peak VRAM/RAM, MTP acceptance. `--prompt-slices N` forces real prefill (a nonce does **not** defeat Strata's prefix cache). |
+| `run_strata_sweep.sh` | Strata KV formats and speculative settings, natural-text slices. |
+| `run_strata_std.sh` | `strata bench run` standard suite for the finalist Strata configs. |
+| `run_dflash_sweep.sh` | DFlash2 × KV combinations, short and 120k. |
+| `run_llamacpp_sweep.sh` / `run_llamacpp_sweep2.sh` | `llama-bench` flag sweep (load mode, KV, batch, threads, `ncmoe`). |
+| `run_llamacpp_server_sweep.sh` | `llama serve` sweep for TTFT/VRAM/speculative numbers. |
+| `run_perplexity.sh` | `llama-perplexity` on wikitext-2, 16×2048, with peak-RSS/VRAM sampling. |
+| `run_long_context.sh` | ~112k-token comparison. |
+| `collect_results.py` | Rebuilds the doc tables from `logs/*.json` (`python3 collect_results.py > logs/collected.md`). |
+| `bench_llamacpp.py`, `bench_strata.py` | Older harnesses, kept for history. Prefer `bench_server.py`. |
 
-Starts `llama serve`, sends a fixed ~1307-token prompt, and prints prompt/decode
-timings plus the median.
+`logs/` holds one JSON per measured run plus server logs; `logs/collected.md` is
+the generated summary. `data/wikitext2-test.txt` is the fixed quality/prompt corpus.
 
-```bash
-BENCH_PREDICT=384 BENCH_RUNS=5 \
-  ./bench_llamacpp.py loadnone_n37 -- \
-  --load-mode none --lazy-mode on --n-cpu-moe 37 \
-  -ctk q4_0 -ctv q4_0 --spec-type draft-mtp --spec-draft-n-max 1
-```
-
-Environment:
-
-- `BENCH_MODEL` — first GGUF shard (default: the Hugging Face snapshot path
-  `~/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf`)
-- `BENCH_RUNS` (default 3), `BENCH_PREDICT` (default 192), `BENCH_CTX` (default
-  131072), `BENCH_PORT` (8080)
-- `BENCH_LOG_DIR` (default `~/Projects/qwen4-bench/logs`)
-
-A leading `--` before the extra llama flags is accepted and ignored.
-
-### `bench_strata.py`
-
-Starts Strata's `serve/server.py` with a run-config JSON, then benchmarks via the
-OpenAI-compatible API.
+## Reproduce a serving number
 
 ```bash
-BENCH_PREDICT=512 BENCH_RUNS=7 \
-  ./bench_strata.py int8_short --kv int8 --vram-reserve-mib 128
+cd ~/Projects/qwen4-bench
 
-BENCH_PREDICT=64 BENCH_RUNS=2 BENCH_NONCE=1 BENCH_REPEAT=95 BENCH_WARMUP=0 \
-  ./bench_strata.py int8_124k --kv int8
+# llama.cpp, Q4_K_XL at 32k
+python3 bench_server.py --label llama_q4 --engine llama --reps 3 --predict 256 \
+  --ctx 32768 --prompt-file data/wikitext2-test.txt --prompt-slices 6000 -- \
+  -ngl 99 -ncmoe 35 -fa on -ctk q8_0 -ctv q8_0 -lm none -lzm on \
+  -b 4096 -ub 512 --spec-type draft-mtp --spec-draft-n-max 1
+
+# Strata, already launched with the command above
+python3 bench_server.py --label strata_gsq --engine strata --reps 3 --predict 256 \
+  --prompt-file data/wikitext2-test.txt --prompt-slices 6000
 ```
 
-- `--config PATH` overrides the default installed Strata config.
-- Flags before `--` replace matching flags in the config; flags after `--` are
-  appended.
-- `BENCH_NONCE=1` forces a unique prompt, which is required for real prefill
-  numbers (Strata otherwise reuses its conversation cache).
-- `BENCH_REPEAT` scales the fixed prompt (95 ≈ 124k tokens).
-- Other env: `BENCH_RUNS`, `BENCH_PREDICT`, `BENCH_PORT`, `BENCH_WARMUP`,
-  `BENCH_LOG_DIR`.
+`bench_server.py` starts `llama serve` itself; for Strata it expects
+`http://127.0.0.1:8080` to be up. Each run writes `logs/server_<label>.json` and
+`.log`.
 
-## Model file layout
+## Versions
 
-The files live in the same cache trees llama.cpp uses:
+| Component | Value |
+|---|---|
+| llama.cpp | `1.1.1-dev`, build 13088, commit `4f9c6e7` |
+| Strata | 0.2.29 (engine 0.1.77) |
+| GPU / driver | RTX 3060 Ti 8 GiB / 621.73.03, CUDA 13.5 |
+| Sampling | temp 1.0, top_p 0.95, top_k 20, min_p 0.0, seed 42 |
 
-- **GGUF shards** — Hugging Face cache, content-addressed under
-  `~/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/blobs/` and
-  reached through `snapshots/85a51187.../UD-Q4_K_XL/`.
-- **Vision projector** — `~/.cache/llama.cpp/mmproj-BF16.gguf` (llama.cpp stores
-  URL-downloaded projectors at its cache root; it had put `mmproj-F16.gguf` there).
+## Model layout
 
-Strata's `Strata-data/models/qwen4-35b-a3b/` symlinks the two shards and the
-projector to those files. Strata's generated files (`trunk40.gguf`, `mtp-rt/`, the
-pack) stay in Strata's data directory because they are not downloadable originals.
+Native caches only; no duplicate model directory:
 
-`mmproj-BF16.gguf` is the projector Strata pins for Qwen4 vision. The unused
-`mmproj-F16.gguf` was deleted: the tuned setup runs `--vision off`, and Strata
-cannot be forced to use F16 anyway.
+```
+~/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/
+  blobs/{c70ce391…,419b9385…}   # UD-Q4_K_XL trunk + PLE
+  blobs/{763bd7a2…,93667399…}   # UD-Q5_K_XL trunk + PLE
+  blobs/537fac73…               # UD-Q6_K_XL PLE (Q8_0, used by GSQ via --ple)
+  snapshots/85a51187…/UD-{Q4,Q5,Q6}_K_XL/
 
-Do not wipe these cache trees on the assumption they are disposable: Strata's model
-paths are symlinks into them. A blanket `~/.cache` clean would break both engines
-until the files are re-downloaded.
+~/.cache/huggingface/hub/models--ISTA-DASLab--Qwen4-35B-A3B-GSQ-RCO-GGUF/
+  snapshots/44ffdcf7…/…-IQ3_XXS-00001-of-00002.gguf
 
-Raw run logs live in `logs/` and are intentionally not version-controlled.
+~/.local/share/strata/Strata-data/models/qwen4-35b-a3b/   # symlinks only
+
+~/.cache/llama.cpp/mmproj-BF16.gguf                       # kept, vision off
+```
+
+The GGUF shards are the canonical files; Strata's model folder contains symlinks
+to them. A blanket cache wipe breaks the Strata install.

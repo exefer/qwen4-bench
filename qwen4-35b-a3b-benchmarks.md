@@ -1,358 +1,323 @@
-# Qwen4-35B-A3B local inference benchmarks
+# Qwen4-35B-A3B on 8 GiB: llama.cpp vs Strata
 
-Measured **2026-12-06** on the desktop, comparing **llama.cpp** and **Strata** with the
-same GGUF weights and the same 131,072-token context.
+Measured **2026-12-09** on the same machine, same GGUF files, same 131,072-token
+context. Supersedes the 2026-12-06 numbers; every table below is from the new runs.
 
-## TL;DR
+## Use this
 
-| Engine | Best configuration | Decode, short ctx | Decode, ~125k ctx | Prefill |
-|---|---|---:|---:|---:|
-| llama.cpp | q4_0 KV, `--n-cpu-moe 37`, MTP 1 draft, `--load-mode none` | **44.6 t/s** | not measured | **564 t/s** |
-| Strata | int8 KV, MTP spec 3, 128 MiB VRAM reserve | **92.9 t/s** (max 96.3) | **79.1 t/s** | **~2,220 t/s** |
-
-Strata is the clear winner: roughly **2× llama.cpp** on decode at short context and
-**~4×** on prompt processing. At long context it still holds ~79 t/s, consistent
-with only 11 of the 41 layers being full-attention (the rest are SSM/hybrid).
-
-The machine currently has the **int8 KV** Strata configuration installed:
+**Default: Strata + `GSQ-RCO-IQ3_XXS`, `--kv fp16 --drafting dflash2`.**
 
 ```
---kv int8 --kv-resident 16384 --vram-reserve-mib 128
---prefill 4096 --spec 3 --max-context 131072 --expert-cache auto
+strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
+  --context 131072 --kv fp16 --drafting dflash2 --vision off \
+  --set vram-reserve-mib=128 --tune skip --no-tui --yes
 ```
+
+| Pick | What you get | Decode, 32k | Perplexity |
+|---|---|---:|---:|
+| **`GSQ-RCO-IQ3_XXS` + Strata** | fastest; the default | **128.3 t/s** | 6.6127 |
+| `UD-Q4_K_XL` + Strata | best measured quality | 94.0 t/s | **6.5555** |
+| `GSQ-RCO-IQ3_XXS` + llama.cpp | if you need llama.cpp | 46.1 t/s | 6.6127 |
+
+- **GSQ buys 36% more decode than Q4_K_XL for 0.9% worse PPL.** That is a decisive
+  speed advantage; the quality loss is inside the ±0.13 PPL error bar. It is the
+  recommended daily driver, and it is flagged as the lower-quality weight option.
+- **`UD-Q5_K_XL` is not worth it here.** It is 10–15% slower than Q4_K_XL in Strata
+  (79.8 vs 94.0 t/s), needs ~2 GiB more RAM, and its PPL (6.5635) is statistically
+  identical to (nominally worse than) Q4_K_XL. Use Q4 if you want 4-bit.
+- **`UD-Q8_K_XL` cannot run on this box** (40.5 + 21.8 GB = 62.3 GB of weights/PLE
+  against 31 GiB RAM + 8 GiB VRAM). It is excluded by arithmetic, not by choice.
+- **llama.cpp is still ~2× slower on decode and ~2–4× slower on prefill.** Use it
+  only when you need llama.cpp-specific features; the best commands are below.
+
+Winners:
+
+| Category | Winner | Runner-up |
+|---|---|---|
+| Speed | Strata + GSQ, fp16 KV, DFlash2 — **128.3 t/s** slice / **146.4 t/s** suite-short | Strata + GSQ, int8 KV, MTP 3 — 132.0 t/s slice / **133.9 t/s** suite-4k (a tie) |
+| Quality | Q4_K_XL — **PPL 6.5555** | Q5_K_XL — 6.5635 (tie) |
+| VRAM | llama.cpp + GSQ, q4_0 KV, `ncmoe 35` — **4,575 MiB** @ 36.4 t/s | llama.cpp + Q4, q4_0 KV, `ncmoe 39` — 5,191 MiB @ 32.7 t/s |
+
+The two GSQ Strata configs are within run-to-run noise (±3–5 t/s). DFlash2 is the
+pick for lower VRAM and better 16k; int8/MTP 3 has the single best 4k number.
 
 ## Test environment
 
 | Component | Value |
 |---|---|
-| GPU | NVIDIA RTX 3060 Ti, 8 GiB, driver 621.73.03 (Ampere, sm_86) |
-| CPU | Intel i5-12400, 6 cores / 12 threads |
-| RAM | 31 GiB |
-| Storage | NVMe |
-| Model | `unsloth/Qwen4-35B-A3B-GGUF`, `UD-Q4_K_XL`, 2 shards (~33.8 GiB) |
-| Model cache | Hugging Face cache for the shards; `~/.cache/llama.cpp/mmproj-BF16.gguf` for the projector |
-| Model layout | 41 layers, 256 experts (8 active), 16/2 GQA, head dim 256, 30 SSM + 11 full-attention, 1 MTP layer, native 1M context |
-| llama.cpp | `1.1.1-dev`, build 13019, commit `7f6ead10de4f` |
-| Strata | `0.2.28` (Terminal 0.1.75.2), engine q4_lite 0.1.75.1, CUDA 13 build |
-| Context | 131,072 tokens (`-c 131072` / `--max-context 131072`) |
-| Sampling | `temperature 1.0`, `top_p 0.95`, `top_k 20`, `min_p 0.0` (unchanged everywhere) |
+| GPU | RTX 3060 Ti, 8,192 MiB (7,839 MiB usable), driver 621.73.03, CUDA 13.5 |
+| CPU / RAM | i5-12400 (6C/12T) / 31 GiB |
+| OS / storage | CachyOS 7.3.8, NVMe |
+| llama.cpp | `1.1.1-dev`, build **13088**, commit `4f9c6e7bfd87` |
+| Strata | **0.2.29**, engine/Control build **0.1.77** |
+| Context | 131,072 tokens |
+| Sampling | `temp 1.0`, `top_p 0.95`, `top_k 20`, `min_p 0.0`, seed 42 |
 
-Benchmark method:
+## Results
 
-- Fixed ~1,307-token technical prompt, repeated across runs.
-- `ignore_eos: true`, `cache_prompt: false`.
-- Generation lengths: 192 tokens for exploratory sweeps, 384/512 tokens for finalists,
-  64 tokens for long-context points.
-- Median of 3–7 runs (max also reported where useful).
-- A unique nonce prefix was used (`BENCH_NONCE=1`) whenever true prefill was being
-  measured; without it Strata reuses its conversation cache and reports meaningless
-  prefill numbers.
-- Run-to-run spread on this 8 GiB card is **±3–5 t/s**, so treat small differences as noise.
+### Serving, 32k context — apples-to-apples
 
-## llama.cpp results
+Natural wikitext-2 slices (2.5–2.7k prompt tokens, a fresh slice per repetition),
+256 generated tokens, 3 reps after one warm-up; median shown. PP and TTFT are
+wall-clock, so the engine columns are directly comparable.
 
-Baseline was ~40 t/s. The big wins were disabling mmap-style loading, keeping the
-token embedding on CPU, reducing MoE CPU offload to the edge of VRAM, and using a
-single MTP draft token.
+| Engine | Weights | Config | PP t/s | TG t/s | TTFT s | VRAM MiB | RAM GiB |
+|---|---|---|---:|---:|---:|---:|---:|
+| Strata | GSQ IQ3_XXS | fp16 KV, DFlash2 | 1966 | **128.3** | 1.35 | 7599 | 20.4 |
+| Strata | GSQ IQ3_XXS | int8 KV, MTP 3 | 1958 | 132.0 | 1.34 | 7681 | 20.5 |
+| Strata | Q4_K_XL | fp16 KV, DFlash2 | 2100 | 94.0 | 1.24 | 7611 | 26.7 |
+| Strata | Q4_K_XL | int8 KV, MTP 3 | 1564 | 80.0 | 1.68 | 7697 | 26.2 |
+| Strata | Q4_K_XL | int8 KV, MTP off, VRAM reallocated | 2158 | 77.3 | 1.22 | 7683 | 26.4 |
+| Strata | Q5_K_XL | fp16 KV, DFlash2 | 1041 | 79.8 | 2.52 | 7613 | 29.0 |
+| Strata | Q5_K_XL | int8 KV, MTP 3 | 885 | 71.9 | 2.96 | 7697 | 29.5 |
+| llama.cpp | GSQ IQ3_XXS | q4_0 KV, `ncmoe 25`, no spec | 1051 | 46.1 | 2.51 | 7623 | 9.9 |
+| llama.cpp | GSQ IQ3_XXS | q8 KV, `ncmoe 30`, no spec | 908 | 39.5 | 2.91 | 6349 | 13.2 |
+| llama.cpp | Q4_K_XL | q8 KV, `ncmoe 35`, MTP 1 | 617 | 45.2 | 4.29 | 7697 | 19.7 |
+| llama.cpp | Q4_K_XL | q8 KV, `ncmoe 33`, no spec | 664 | 40.6 | 4.00 | 7829 | 18.5 |
+| llama.cpp | Q5_K_XL | q8 KV, `ncmoe 36`, MTP 1 | 346 | 39.9 | 7.63 | 7569 | 27.8 |
 
-| Configuration | Decode t/s | Prefill t/s |
+RAM = Strata's system-used peak; llama.cpp's process `VmHWM`. The llama.cpp Q5
+number is honest RSS: mmap pages make `MemAvailable` look free, but the 44 GB model
+still streams from disk.
+
+### Long context (~112k prompt tokens)
+
+| Engine | Weights | Config | PP t/s | TG t/s | TTFT s | VRAM MiB |
+|---|---|---|---:|---:|---:|---:|
+| Strata | Q4_K_XL | fp16 KV, DFlash2 | **2675** | **68.8** | **42.1** | 7611 |
+| Strata | Q4_K_XL | int8 KV, MTP 3 | 2152 | 64.6 | 52.3 | 7697 |
+| Strata | GSQ IQ3_XXS | fp16 KV, DFlash2 | 1981 | 98.5 | 56.9 | 7599 |
+| Strata | Q5_K_XL | fp16 KV, DFlash2 | 1243 | 65.2 | 90.7 | 7613 |
+| llama.cpp | Q4_K_XL | q4_0 KV, `ncmoe 37`, MTP 1 | 631 | 32.8 | 178.3 | 7737 |
+| llama.cpp | Q4_K_XL | q8 KV + `--no-kv-offload` | 345 | 6.2 | 326.6 | 6729 |
+
+Strata is 4.2× faster on prefill and 2.1× on decode at 112k. Q5's 90.7 s TTFT is
+the cost of streaming 44 GB through 31 GiB of RAM. llama.cpp at 128k only fits with
+q4_0 KV to keep the KV on the card; pushing q8 KV into RAM collapses decode to
+6 t/s. Q5/GSQ llama.cpp at 128k is not a viable configuration on this machine and
+is therefore not reported.
+
+### Strata standard suite (`strata bench run`)
+
+Strata's own varied prompts, 512-token cap, 3 reps. These are engine-reported
+timings (they exclude the client overhead that the wall-clock table above includes),
+so use this table for config comparison, not for cross-engine ratios.
+
+| Run | short dec | 4k dec | 16k dec | 4k PP | 16k PP | 4k TTFT | 16k TTFT | sanity |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| GSQ, fp16 + DFlash2 | **146.4** | 132.3 | **143.3** | 2324 | 2213 | 1.77 | 7.42 | 9/12 |
+| GSQ, int8 + MTP 3 | 137.8 | **133.9** | 131.7 | 2315 | 2196 | 1.77 | 7.47 | 10/12 |
+| Q4, fp16 + DFlash2 | 107.1 | 92.2 | 94.0 | **2948** | **2992** | **1.40** | **5.50** | 10/12 |
+| Q4, fp8 + MTP 3 | 91.0 | 89.3 | 84.8 | 2344 | 2453 | 1.76 | 6.70 | 10/12 |
+| Q4, int8 + MTP 3 | 80.3 | 83.8 | 76.8 | 2280 | 2368 | 1.81 | 6.94 | 10/12 |
+| Q5, fp16 + DFlash2 | 91.9 | 82.7 | 84.4 | 1531 | 1388 | 2.68 | 11.82 | **11/12** |
+| Q5, int8 + MTP 3 | 75.8 | 68.4 | 74.8 | 1042 | 1034 | 3.93 | 15.86 | 10/12 |
+
+DFlash2 is the single biggest Strata win: +18% decode and +34% prefill over MTP 3
+on Q4 (`94.0` vs `80.0` t/s at 32k; `2675` vs `2152` t/s PP at 112k). Turning MTP
+off lets Strata give the freed VRAM to experts: prefill rises to 2158 t/s but
+decode drops to 77.3, so DFlash2 still wins. MTP 3 edges DFlash2 by 1.6 t/s at 4k
+on GSQ; they are a tie there, so pick DFlash2 for lower VRAM and better 16k.
+
+### Quality — llama-perplexity, wikitext-2 test
+
+16 × 2,048 tokens, same corpus and flags for every quant; quality is a property of
+the weights (measured with llama.cpp), not of the engine. `UD-Q4_K_XL` has the best
+measured PPL among the quant that run here, so it is the quality reference; Q8_K_XL
+is excluded by the memory arithmetic above.
+
+| Weights | PPL | ± |
 |---|---:|---:|
-| Baseline (mmap, q8 KV, MTP n-max 2) | 38.9–40.3 | 346 |
-| MTP n-max 1, q8 KV, `--n-cpu-moe 39`, mmap | 42.0 | 350 |
-| MTP n-max 2 | ~40 | 350 |
-| MTP n-max 3 | 33 | — |
-| MTP n-max 4 | 29 | — |
-| N-gram lookup only (no MTP) | 36.7 | — |
-| MTP + n-gram | 38.6 | — |
-| `--load-mode none`, q8 KV, n=39 | 40.2–42.3 | 540–544 |
-| `--poll 100` | 42.9 | — |
-| `--prio 2` | 38.3 | — |
-| `--cpu-strict 1 --cpu-range 0-5` | 37.5 | — |
-| `--no-op-offload` | 36 | 200 |
-| **q4_0 KV, n=37, n-max 1, `--poll 100`, `--load-mode none`** | **44.55 (max 46.04)** | **564** |
+| `UD-Q4_K_XL` | **6.5555** | 0.1323 |
+| `UD-Q5_K_XL` | 6.5635 | 0.1326 |
+| `GSQ-RCO-IQ3_XXS` | 6.6127 | 0.1335 |
 
-Notes:
+The three are within 0.9% of each other, and every difference is well inside one
+standard error. Do not pick Q5 for quality; do not reject GSQ for quality.
 
-- `--n-cpu-moe 35` OOMs by roughly 256 MiB; 33 and 31 also OOM. 37 is the safe edge.
-- q4_0 KV was worth ~2 t/s over q8_0 and freed enough VRAM for one more expert layer.
-- `--load-mode none --lazy-mode on` roughly doubled prefill (346 → 540–564 t/s).
-- MTP with more than one draft token collapses throughput on this card.
+## Best commands
 
-### Best llama.cpp command
+### Strata
+
+Recommended (GSQ; swap `--model` for `UD-Q4_K_XL` or `UD-Q5_K_XL`):
+
+```bash
+strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
+  --context 131072 --kv fp16 --drafting dflash2 --vision off \
+  --set vram-reserve-mib=128 --tune skip --no-tui --yes
+
+strata bench run --url http://127.0.0.1:8080 --out logs/std_gsq_fp16_dflash2
+strata launch --stop
+```
+
+Runner-up, if you prefer int8 KV and MTP:
+
+```bash
+strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
+  --context 131072 --kv int8 --mtp on --set spec=3 --vision off \
+  --set vram-reserve-mib=128 --tune skip --no-tui --yes
+```
+
+`--tune skip` matters: Strata's autotuner chose worse settings for this card.
+`vram-reserve-mib=128` is the measured sweet spot; 64 MiB is not stable at 128k.
+
+### llama.cpp
+
+**Q4_K_XL — 32k, 45.2 t/s:**
 
 ```bash
 llama serve \
   -m ~/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf \
-  -c 131072 -fa on -ctk q4_0 -ctv q4_0 \
-  --no-mmproj --no-webui --port 8080 \
-  --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 \
-  --load-mode none --lazy-mode on \
-  -ot per_layer_token_embd=CPU -t 6 --poll 100 \
+  -c 32768 -fa on -ctk q8_0 -ctv q8_0 \
+  -ngl 99 -ncmoe 35 -lm none -lzm on -b 4096 -ub 512 \
   --spec-type draft-mtp --spec-draft-n-max 1 \
-  --n-cpu-moe 37
+  --no-mmproj --no-webui --port 8080 \
+  --seed 42 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
 ```
 
-## Strata results
-
-Strata accepts the existing GGUF shards directly. No model download was needed:
-the two Hugging Face blobs are symlinked into Strata's model folder and were
-verified against Strata's pinned SHA-256 hashes (24,719,106,144 + 11,520,258,240 bytes).
-
-### Using the existing GGUF
-
-Strata's generic `--model-path` route rejects this file with:
-
-> These files cannot be used as they are (this is not a model size Strata knows)
-
-The reason is that Qwen4 is not in the generic `SUPPORTED_SELECTIONS` table. The
-working route is:
-
-1. Symlink the original shards into
-   `~/.local/share/strata/Strata-data/models/qwen4-35b-a3b/`.
-2. Install/launch by family and model (`--family qwen4-35b-a3b --model UD-Q4_K_XL`),
-   which uses Strata's Qwen4-specific layout instead of the generic classifier.
-
-Strata then reports "Nothing to download: the model is already on this computer."
-
-Also note: `--mtp` is auto-off by policy on cards with ≤12 GiB VRAM. `--mtp on` is
-required to force it. MTP costs ~0.9 GiB of VRAM taken from the expert cache, which
-is why the reserve and expert-cache tuning below matters.
-
-Strata setup:
-
-- `strata install` prepared `trunk40.gguf`, the expert pack, tokenizer and expert profile.
-- MTP (`strata install --mtp on`) downloaded the 1.7 GB BF16 `mtp.*` tensors and built
-  a ~925 MB `mtp-rt` runtime locally.
-- Engine startup: ~19.92 GiB of experts loaded into RAM at 4.2–4.5 GiB/s, GPU expert
-  cache filled, ready in ~10–14 s.
-
-### KV format and residency, no MTP
-
-192-token generations, 3 runs, MTP off:
-
-| KV format | KV-resident | Decode t/s |
-|---|---|---:|
-| int8 | 16k | 74.6 (max 77.2) |
-| int8 | 16k (repeat) | 77.3 |
-| q4_0 | 16k | 77.3 |
-| fp8 | 16k | **79.3** |
-| k8v4 | 16k | 76.6 |
-| int8 | 32k | 76.1 |
-| int8 | 64k | 74.5 |
-| int8 | 0 (all KV in VRAM) | 71.6 |
-
-Lower resident KV beats pinning everything: the freed VRAM buys expert-cache slots.
-
-### MTP and VRAM-reserve tuning
-
-192-token generations, 3 runs:
-
-| Configuration | Decode t/s |
-|---|---:|
-| fp8, MTP spec 2 | 80.4 |
-| fp8, MTP spec 3 | 87.8 (max 95.9) |
-| fp8, MTP spec 4 | 81.4 |
-| fp8, MTP spec 5 | 84.2 |
-| q4_0, MTP spec 3 | 92.1 |
-| fp8, MTP spec 3, reserve 256 MiB | 93.3 |
-| q4_0, MTP spec 3, reserve 256 MiB | 90.0 |
-| q4_0, MTP spec 3, reserve 96 MiB | 93.0 |
-| q4_0, MTP spec 3, reserve 64 MiB | 91.7 |
-
-`spec 3` is the sweet spot. A smaller `--vram-reserve-mib` lets Strata fit more
-experts on the card (1,295 experts / 2.52 GiB with int8 at reserve 128, or
-1,357 / 2.64 GiB with q4_0, versus ~1,120 at reserve 512), which directly raises
-the expert-cache hit rate.
-
-### 512-token finalists
-
-7 runs each:
-
-| Configuration | Decode t/s | Max |
-|---|---:|---:|
-| **q4_0, reserve 128 MiB** | **95.2** | **100.2** |
-| q4_0, reserve 128 MiB, prefill 8192 | 95.4 | 99.7 |
-| q4_0, reserve 96 MiB | 93.0 | 96.5 |
-| q4_0, reserve 64 MiB | 91.7 | 96.3 |
-| q4_0, reserve 256 MiB, prefill auto | 91.2 | 96.9 |
-| fp8, reserve 256 MiB | 88.5 | 96.2 |
-
-`--prefill 4096` versus `8192` versus `auto` made no meaningful difference at this
-context length. `--prefill 2048` was slightly worse. Keep 4096.
-
-### KV precision vs context length
-
-MTP spec 3, reserve 128 MiB:
-
-| KV | 1.3k ctx | 32k ctx | ~124k ctx | Prefill @ ~124k |
-|---|---:|---:|---:|---:|
-| q4_0 | 95.2 | 86.4 | 65–78 (median 77.5) | 2,053 t/s |
-| k8v4 | 89.2 | — | — | — |
-| int8 | 87.4 | 82.3 | 72–83 (median 82.9) | **2,216 t/s** |
-| fp8 | 88.9 | — | — | — |
-| fp16 | 88.9 | 78.8 | 66.0 | 1,508 t/s |
-
-Key finding: **q4_0's advantage is a short-context effect.** By 32k it is only
-~4 t/s ahead, and at ~124k int8 measured equal or faster. Int8 also prefills ~8%
-faster than q4_0 and ~47% faster than fp16. `k8v4` is not a real precision upgrade:
-only K is int8, V stays q4_0.
-
-Int8 is the right default: Strata describes it as fp16-class quality at the same
-memory footprint as fp8. fp16 is the reference but pays for 2× KV bytes; at 124k it
-drops to ~66 t/s decode and 1,508 t/s prefill.
-
-### Final verification of the installed int8 config
-
-| Test | Decode t/s | Prefill t/s |
-|---|---:|---:|
-| 1.3k prompt, 5 × 512 tokens | **92.9** (max 96.3) | — |
-| ~125k prompt, 2 × 64 tokens | **79.1** (64.7–79.1) | **2,220** |
-| q4_0 reference at ~122k | 77.5 (65.4–77.5) | 2,053 |
-
-The 125k decode spread is large because the sample is only 64 tokens and MTP
-acceptance varies; prefill is stable at ~2.2k t/s.
-
-### Best Strata command
+**Q5_K_XL — 32k, 39.9 t/s** (mmap is mandatory; the 44 GB set exceeds RAM):
 
 ```bash
-strata launch --family qwen4-35b-a3b --model UD-Q4_K_XL \
-  --context 131072 --kv int8 --mtp on --vision off \
-  --set vram-reserve-mib=128 --no-tui --yes
+llama serve \
+  -m ~/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf \
+  -c 32768 -fa on -ctk q8_0 -ctv q8_0 \
+  -ngl 99 -ncmoe 36 -lm auto -lzm on \
+  --spec-type draft-mtp --spec-draft-n-max 1 \
+  --no-mmproj --no-webui --port 8080 \
+  --seed 42 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
 ```
 
-Stop the server with:
+**GSQ IQ3_XXS — 32k, 46.1 t/s** (no speculative decoding; MTP lowers it):
 
 ```bash
-strata launch --stop
+llama serve \
+  -m ~/.cache/huggingface/hub/models--ISTA-DASLab--Qwen4-35B-A3B-GSQ-RCO-GGUF/snapshots/44ffdcf79f095f919c39039aec829d7591813fe9/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf \
+  -c 32768 -fa on -ctk q4_0 -ctv q4_0 \
+  -ngl 99 -ncmoe 25 -lm none -lzm on -b 4096 -ub 512 \
+  --ple ~/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf \
+  --no-mmproj --no-webui --port 8080 \
+  --seed 42 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
 ```
 
-For maximum short-context speed at the cost of precision, use `--kv q4_0`
-(~95 t/s below 32k). For reference-quality KV and mostly short prompts, use
-`--kv fp16`; at long context it is clearly slower.
+GSQ needs `--ple`: the PLE table is a separate Q8_0 shard, shared with Q6_K_XL.
+The GSQ weights are IQ3_XXS and the KV here is q4_0 — this is the low-quality,
+maximum-speed corner. For q8 KV, use `ncmoe 30` (39.5 t/s, 6.3 GiB VRAM).
 
-## What is installed
+**Q4_K_XL at 128k** needs the q4_0 KV compromise:
 
-| Path | Purpose |
+```bash
+llama serve ... -c 131072 -ctk q4_0 -ctv q4_0 -ncmoe 37 \
+  -lm none -lzm on --spec-type draft-mtp --spec-draft-n-max 1
+```
+
+631 t/s prefill, 32.8 t/s decode, 178 s TTFT. q8 KV does not fit; forcing it into
+RAM (`--no-kv-offload`) gives 6.2 t/s.
+
+### Flag findings (llama.cpp)
+
+| Change | Effect |
 |---|---|
-| `~/.local/share/strata/install/strata-qwen4-35b-a3b-ud-q4_k_xl.json` | installed run config (int8, reserve 128, spec 3) |
-| `.../strata-qwen4-35b-a3b-ud-q4_k_xl.json.prebest` | backup before the first tuning pass |
-| `.../strata-qwen4-35b-a3b-ud-q4_k_xl.json.q40bak` | backup before switching q4_0 → int8 |
-| `~/.local/state/strata/launch/ud-q4_k_xl-128k.json` | launch-state config, also int8 / reserve 128 |
-| `~/.local/share/strata/install/run-qwen4-35b-a3b-ud-q4_k_xl.sh` | starts the installed config |
-| `~/.local/share/strata/Strata-data/models/qwen4-35b-a3b/` | symlinks to the native HF shards and the llama.cpp projector, plus Strata's `trunk40.gguf`, expert profile, `mtp-rt/` |
-| `~/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/` | canonical GGUF shards (`blobs/`, `snapshots/`) |
-| `~/.cache/llama.cpp/mmproj-BF16.gguf` | canonical vision projector |
-| `~/.local/share/strata/Strata-data/packs/qwen4-35b-a3b-ud-q4_k_xl/` | expert pack + tokenizer |
+| `-lm none -lzm on` | prefill 539 → **810 t/s** on Q4 (llama-bench); required for Q4/GSQ, impossible for Q5 |
+| `-b 4096 -ub 512` | +0.9% decode on Q4 and GSQ; **−11% on Q5**, so leave Q5 at the default |
+| `-t 8` | within noise or slower on the server; the default 12 threads is fine |
+| `-ncmoe` | the dominant knob: lower is faster until the KV cache stops fitting |
+| q8 → q4_0 KV (Q4) | −3% decode at 32k; only worth it at 128k |
+| `--no-op-offload` | prefill collapses to 190 t/s; never use it |
+| iq4_nl KV | prefill collapses to 327–422 t/s; unusable |
+| MTP 1 → 2/3/4 | Q4: 45.2 / 41.4 / 27.3 / 27.1 t/s |
+| n-gram lookup, no MTP | 39.6 t/s, below MTP 1 |
+| MTP off + freed VRAM (Q4) | 33.3 → **40.6 t/s** when `ncmoe` drops 35 → 33; MTP 1 still wins at 45.2 |
+| MTP on GSQ | hurts: 37.1 t/s vs 39.5 with no speculative decoding |
 
-Model files (native cache layout):
+The last row matters: GSQ's IQ3_XXS draft head accepts too few tokens to pay for
+itself, so the fastest GSQ command is the one without speculation.
+
+## Method
+
+- **Fixed corpus/prompt**: natural wikitext-2 test slices (2.5–2.7k tokens), a fresh
+  slice per repetition. This forces real prefill even with Strata's prefix cache.
+  A nonce alone does not: Strata reuses any common prefix.
+- **Runs**: 1 warm-up discarded, 3 measured; median with min–max. Long-context: 1
+  run, 64 tokens (variance is reported in the raw JSON).
+- **Timing**: PP = prompt tokens / TTFT, TG = tokens after the first / decode wall.
+  TTFT is client-side and includes queueing. `ignore_eos` + fixed 256/64-token caps.
+- **Memory**: `nvidia-smi` and `/proc/meminfo` sampled at 0.2 s; llama.cpp also
+  records the process `VmHWM`.
+- **Quality**: `llama-perplexity -c 2048 --chunks 16` on the full wikitext-2 test
+  split. PPL is deterministic; re-running Q4 reproduced 6.5555 exactly.
+- **Tools**: `llama-bench` for non-spec PP/TG sweeps, `llama serve` +
+  `bench_server.py` for TTFT/VRAM/speculative numbers, `llama-perplexity` for
+  quality, `strata bench run` for the standard suite. No custom timing code beyond
+  the HTTP client that the standard tools do not provide.
+
+Spot-check re-runs of the documented commands reproduced the table within noise:
+GSQ Strata 1977 PP / 124.3 TG (vs 1966 / 128.3), Q4 llama.cpp 619 PP / 45.1 TG
+(vs 617 / 45.2), same VRAM. Raw logs, one JSON per run, are in `logs/`; each
+llama.cpp JSON contains the full `llama serve` command and each Strata JSON
+contains the full `strata launch` command plus the measured fields. The
+standard-suite JSONs contain their own `run.command`. `collect_results.py`
+regenerates the tables above from them.
+
+## Versions and migration notes
+
+| | 2026-12-06 | 2026-12-09 |
+|---|---|---|
+| Strata | 0.2.28 (engine 0.1.75.2) | **0.2.29 (engine 0.1.77)** |
+| llama.cpp | build 13019, `7f6ead10` | **build 13088, `4f9c6e7`** |
+| Best Strata decode | 92.9 t/s (repetitive prompt) | **94.0 t/s** (natural slices) |
+| Best llama.cpp decode | 44.6 t/s, q4_0 KV | **45.2 t/s, q8 KV** |
+
+- **Old 92.9 t/s was flattered by a repetitive prompt.** The same int8/MTP 3 config
+  measures 80.0 t/s on natural text. The headline is now 94.0 t/s from DFlash2, not
+  from cache/lookup hits.
+- **DFlash2 is new in 0.2.29** (`--drafting dflash2`). It wins clearly on Q4/Q5,
+  is a wash on GSQ, and costs less VRAM. Migrate: add `--drafting dflash2` and use
+  `--kv fp16`.
+- **Snapshotting/prefix-cache pitfall**: any shared prefix is reused. Benchmark
+  prompts must be distinct slices, not the same paragraph with a nonce.
+- **llama.cpp q8 KV now beats q4_0 at 32k.** On the old build q4_0 had a small edge;
+  on 13088 q8 wins (45.2 vs 43.6) and avoids the KV-quality trade-off.
+- **Q5 file pin**: use HF revision `85a51187…`; the file served from `main` today has
+  a different hash (`22db74d3…` vs pinned `763bd7a2…`). Strata verifies the pin.
+- **Dropped**: `UD-IQ3_S` (user request, deleted) and `UD-Q8_K_XL` (cannot fit).
+  `UD-IQ4_XS` was skipped for disk/time; it is not needed to establish the ordering.
+
+## Model files
+
+Canonical files stay in the caches that llama.cpp/Strata already use:
 
 ```
 ~/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/
-├── blobs/c70ce391…   # UD-Q4_K_XL shard 1
-├── blobs/419b9385…   # UD-Q4_K_XL shard 2
-└── snapshots/85a51187…/UD-Q4_K_XL/…-0000{1,2}-of-00002.gguf
+├── blobs/{c70ce391…,419b9385…}                 # UD-Q4_K_XL trunk + PLE
+├── blobs/{763bd7a2…,93667399…}                 # UD-Q5_K_XL trunk + PLE
+├── blobs/537fac73…                             # UD-Q6_K_XL PLE (Q8_0, 21.8 GB)
+└── snapshots/85a51187…/UD-{Q4,Q5,Q6}_K_XL/…
 
-~/.cache/llama.cpp/
-└── mmproj-BF16.gguf
+~/.cache/huggingface/hub/models--ISTA-DASLab--Qwen4-35B-A3B-GSQ-RCO-GGUF/
+└── snapshots/44ffdcf7…/…-IQ3_XXS-00001-of-00002.gguf
+
+~/.local/share/strata/Strata-data/models/qwen4-35b-a3b/   # symlinks only
 ```
 
-Strata's model directory symlinks these files; it does not hold a second copy.
+Sizes: Q4 trunk 24.7 GB + PLE 11.5 GB; Q5 27.8 + 15.4 GB; Q6 PLE 21.8 GB; GSQ
+15.5 GB + the shared Q6 PLE. Q8 would add 40.5 GB trunk — hence the exclusion.
 
-The active config resolves to:
+## Known limitations
 
-```
---pack <pack> --native <trunk40.gguf> --native-dense-gguf <trunk40.gguf>
---ple-gguf <shard2> --expert-profile <expert-profile>
---expert-cache auto --prefill 4096 --kv int8
---max-context 131072 --kv-resident 16384 --vram-reserve-mib 128
---mtp <mtp-rt> --spec 3 --spec-min-p ...
-```
-
-Strata adds the MTP flags at start time from `qwen4_mtp`, `qwen4_mtp_mode` and
-`qwen4_mtp_spec`; they are not stored directly in `args`.
-
-## What was downloaded / changed
-
-- Reused the two existing GGUF shards from the Hugging Face cache. Strata's model
-  folder symlinks them; nothing was re-downloaded and Strata verified the pinned
-  hashes.
-- Kept the canonical files in the caches llama.cpp itself uses: the shards under
-  `~/.cache/huggingface/`, the projector at
-  `~/.cache/llama.cpp/mmproj-BF16.gguf`. No custom model directory remains.
-- Deleted a 1.07 GB abandoned `.downloadInProgress` copy of shard1 (911 tensors,
-  unreferenced by the HF snapshot).
-- Deleted the unused `mmproj-F16.gguf`: the tuned setup runs with vision off, and
-  Strata pins the BF16 projector. `mmproj-BF16.gguf` is kept.
-- Downloaded the Strata engine (~636 MB), `mmproj-BF16.gguf` (~0.9 GB, fetched even
-  with `--vision no`), and the MTP BF16 tensors (~1.7 GB) used to build `mtp-rt`.
-- Generated ~27 GB of prepared files (`trunk40.gguf` + pack).
-- No llama.cpp model changes; the benchmark command uses the first shard directly.
-
-## Caveats
-
-- **MTP and prompt-lookup drafting flatter repetitive prompts.** The benchmark prompt
-  repeats a paragraph, so suffix/lookup acceptance is high. Real prose will decode
-  somewhat slower, though still well above llama.cpp.
-- **Ampere warning:** Strata says the engine is built for sm_86 but not yet run with
-  this model on it. It ran correctly in all tests.
-- **Memory pressure:** Strata warns the UD-Q4_K_XL build wants ~35 GiB; this machine
-  has 31 GiB. It works by keeping experts in RAM and spilling as needed. Close other
-  large applications before starting it.
-- **Variance:** ±3–5 t/s between runs is normal on an 8 GiB card. The q4_0 vs int8
-  ordering at 124k is based on short 64-token samples and is not precise.
-- **Vision is off** in both recommended setups (`--vision off` / `--no-mmproj`).
-- Strata's model paths are **symlinks** into the native Hugging Face cache and
-  `~/.cache/llama.cpp/`. A blanket `~/.cache` wipe will break it; keep those trees
-  (or let Strata re-verify/re-download).
-- The harnesses and raw logs are kept in `~/Projects/qwen4-bench/`
-  (`bench_llamacpp.py`, `bench_strata.py`, `logs/`). The scripts and README are
-  version-controlled; the logs are not.
-
-## Reproduction
-
-The harnesses and logs are kept in `~/Projects/qwen4-bench/`:
-
-- `bench_llamacpp.py` — llama.cpp, parses `timings` from the OpenAI response.
-- `bench_strata.py` — Strata; accepts `--config`, appends engine flags after `--`,
-  and can force real prefill with `BENCH_NONCE=1`.
-- `logs/` — raw server logs from the tuning runs.
-
-Examples:
-
-```bash
-cd ~/Projects/qwen4-bench
-
-# Strata, short-context decode
-BENCH_PREDICT=512 BENCH_RUNS=7 ./bench_strata.py test \
-  --kv int8 --vram-reserve-mib 128
-
-# Strata, true prefill at ~124k tokens (no cache reuse)
-BENCH_PREDICT=64 BENCH_RUNS=2 BENCH_NONCE=1 BENCH_REPEAT=95 BENCH_WARMUP=0 \
-  ./bench_strata.py test_124k --kv int8
-```
-
-`bench_llamacpp.py` takes the same `BENCH_*` run variables and uses the Hugging Face
-snapshot shard path by default.
-
-## OpenCode configuration
-
-`~/.config/opencode/opencode.json` points the `local` provider at
-`http://127.0.0.1:8080/v1`, which is the same OpenAI-compatible endpoint Strata
-serves. A live test against Strata confirmed:
-
-- `GET /v1/models` returns `qwen4-35b-a3b-ud-q4_k_xl`.
-- A request using the configured `modelID`, `chat_template_kwargs`
-  (`enable_thinking`, `preserve_thinking`, `reasoning_effort`) and sampling values
-  succeeds and returns both `content` and `reasoning_content`.
-
-Three small corrections were made so the config matches what is actually served:
-
-- `modelID` is now `qwen4-35b-a3b-ud-q4_k_xl` (Strata's real ID; llama.cpp accepts
-  any model name, so one config works with both engines).
-- Input capabilities are text-only, because both recommended commands run with
-  vision disabled.
-- The provider key was renamed from `llamacpp` to `local`, since Strata is the
-  backend; model references are now `local/qwen4-35b-a3b`.
-
-Older sessions that pinned `llamacpp/qwen4-35b-a3b` need to be retargeted to
-`local/qwen4-35b-a3b`.
+- **8 GiB is the binding constraint.** All serving configs sit at 7.5–7.7 GiB VRAM.
+  Close other GPU users; a stray 3 GiB process makes Strata refuse to start.
+- **Strata needs 20–30 GiB of system RAM** depending on quant; Q5 at 120k reaches
+  29.4 GiB. Q4/GSQ are the comfortable choices.
+- **Q5 is a dead end on this box**: slower than Q4, no quality gain, more RAM.
+- **GSQ is lower quality by construction** (IQ3_XXS). It wins on speed; if you are
+  quality-sensitive, use Q4_K_XL and accept 94 t/s.
+- **llama.cpp 128k is a compromise**: q4_0 KV only, 178 s TTFT, 33 t/s decode.
+- **Variance** is ±3–5 t/s run-to-run; treat sub-5% differences as noise. The
+  long-context 64-token samples are noisier than the 256-token ones.
+- **The 12-task sanity suite is not a quality benchmark.** It catches broken
+  templates/tool calls; PPL is the quality metric here.
+- **Flash attention cannot be disabled** with quantized KV (`--fa off` errors:
+  quantized V cache requires flash_attn).
+- **Vision is off** everywhere; the BF16 projector is kept but unused.
+- **Strata model paths are symlinks** into the HF cache. Do not wipe
+  `~/.cache/huggingface` or `~/.local/share/strata/Strata-data` independently.
