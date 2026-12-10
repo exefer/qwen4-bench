@@ -43,16 +43,18 @@ Winners:
 The two GSQ Strata configs are within run-to-run noise (±3–5 t/s). DFlash2 is the
 pick for lower VRAM and better 16k; int8/MTP 3 has the single best 4k number.
 
-**Pictures:** the GPU reader is 5.1× faster than the CPU reader and still fits
-128k (7,419 MiB while reading; 7,599 idle). If pictures matter at all, use
-`--vision cpu` instead of `--vision off` in the default command: the text table
-does not change (128.4 t/s was measured with the CPU reader enabled) and each
-picture costs ~2.5 s. On
-this 8 GiB card `strata launch --vision gpu` silently falls back to the CPU
+**Pictures:** text-only is the default (`--vision off`) and needs no source shard.
+When pictures are wanted, the GPU reader is 5.1× faster than the CPU reader and
+still fits 128k (7,419 MiB while reading; 7,599 idle). The text table does not
+change with the CPU reader enabled (128.4 t/s), and each picture costs ~2.5 s.
+On this 8 GiB card `strata launch --vision gpu` silently falls back to the CPU
 reader (setup's under-24-GiB policy); the GPU path below is the same config with
 `vision.gpu=true`, started via `strata serve --profile`.
 
 The CPU reader is the supported, zero-maintenance choice and never slows text.
+The local install prunes the GSQ source shard, so `strata launch ... --vision cpu`
+re-runs setup and downloads it; use the saved `qwen4-vision-cpu` profile instead
+(see Best commands → Vision).
 
 ## Test environment
 
@@ -227,21 +229,25 @@ strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
 
 ### Vision
 
-Supported path — CPU reader, no text penalty:
+Text-only is the default; use `--vision off` in the commands above. Vision is
+opt-in from a saved profile because the local install prunes the GSQ source
+shard: `strata launch ... --vision cpu` re-runs setup and downloads it.
 
-```bash
-strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
-  --context 131072 --kv fp16 --drafting dflash2 --vision cpu \
-  --set vram-reserve-mib=128 --tune skip --no-tui --yes
-```
-
-Fastest path — GPU reader. The normal launch above must have written the reader
-settings once; then copy the run config with `vision.gpu=true` and start it:
+CPU reader (supported, no text penalty):
 
 ```bash
 strata launch --stop
-python3 make_vision_gpu_profile.py
-strata serve --profile /tmp/opencode/strata-vision-gpu-128k.json --port 8080
+strata serve --profile qwen4-vision-cpu --port 8080
+```
+
+GPU reader (fastest). Build it from the CPU profile, which already carries the
+reader settings, then start it:
+
+```bash
+python3 make_vision_gpu_profile.py \
+  --config ~/.config/strata/run-profiles/strata-vision-cpu-128k.json \
+  --out ~/.config/strata/run-profiles/strata-vision-gpu-128k.json
+strata serve --profile ~/.config/strata/run-profiles/strata-vision-gpu-128k.json --port 8080
 ```
 
 `make_vision_gpu_profile.py` never edits the state file. Add `--idle 30` to give
@@ -381,9 +387,12 @@ regenerates the tables above from them.
 - **Q5 file pin**: use HF revision `85a51187…`; the file served from `main` today has
   a different hash (`22db74d3…` vs pinned `763bd7a2…`). Strata verifies the pin.
 - **Pictures in 0.2.29 (Control 0.1.77)**: the CPU reader works from
-  `--vision cpu`. On this 8 GiB card `--vision gpu` is silently resolved to CPU
-  by setup; the measured GPU path needs the profile override above. The reader
-  file is `mmproj-BF16.gguf` (903 MB) in the llama.cpp cache.
+  `--vision cpu` when the model files are present. On this install the GSQ source
+  shard is pruned, so use the saved `qwen4-vision-cpu` profile; a `--vision cpu`
+  launch re-runs setup and downloads it. On this 8 GiB card `strata launch
+  --vision gpu` is silently resolved to CPU by setup; the measured GPU path needs
+  the profile override above. The reader file is `mmproj-BF16.gguf` (903 MB) in
+  the llama.cpp cache.
 - **Dropped**: `UD-IQ3_S` (user request, deleted) and `UD-Q8_K_XL` (cannot fit).
   `UD-IQ4_XS` was skipped for disk/time; it is not needed to establish the ordering.
 
@@ -409,6 +418,11 @@ Canonical files stay in the caches that llama.cpp/Strata already use:
 Sizes: Q4 trunk 24.7 GB + PLE 11.5 GB; Q5 27.8 + 15.4 GB; Q6 PLE 21.8 GB; GSQ
 15.5 GB + the shared Q6 PLE; vision projector 0.9 GB. Q8 would add 40.5 GB trunk
 — hence the exclusion.
+
+The local install prunes files the recommended GSQ config does not load, so a
+listed file may be absent; it is downloaded again when a benchmark or launch
+needs it. Serving text and vision needs only Strata's prepared trunk, pack, Q6
+PLE and the `mtp-rt-blk40/` runtime (rebuilt on launch if missing).
 
 ## Known limitations
 

@@ -39,25 +39,30 @@ circle/square, text, side).
 | GPU | llama.cpp + GSQ, 32k, `-mm` | 0.95 s warm (1.78 s first) | ≈40 t/s | 6,672 MiB |
 | CPU | llama.cpp + GSQ, 32k, `--no-mmproj-offload` | 6.06 s (5.93–6.70) | ≈40 t/s | 7,666 MiB |
 
-`strata launch --vision gpu` is **silently resolved to the CPU reader** on a card
-under 24 GiB (setup policy in Control 0.1.77); the run config records
-`vision.gpu=false`. For an always-ready default, replace `--vision off` in the
-text command with `--vision cpu`: text throughput is unchanged and each picture
-costs ~2.5 s. The measured GPU path is the same config edited through
-`make_vision_gpu_profile.py` and started with `strata serve --profile`; see the
-benchmark doc. The CPU reader is the supported, zero-maintenance choice and does
-not touch text speed; it does stay resident (~1.1 GB RAM) after the first picture.
+**Text-only is the primary mode:** keep `--vision off` in the command above. It
+needs no source shard and no profile, and is the simplest thing to restart.
+
+Vision is opt-in. `strata launch --vision gpu` is **silently resolved to the CPU
+reader** on a card under 24 GiB (setup policy in Control 0.1.77); the run config
+records `vision.gpu=false`. The CPU reader is the supported choice; it does not
+touch text speed but stays resident (~1.1 GB RAM) after the first picture. The
+measured GPU path is the same config with `vision.gpu=true`, started with
+`strata serve --profile`; see the benchmark doc.
+
+The local install is pruned to the GSQ set, so the GSQ source shard is absent. A
+launch that changes the vision setting (`--vision cpu`) re-runs setup and
+downloads it; enable vision from the saved profile instead:
 
 ```bash
-# supported vision: launch once with the CPU reader
-strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
-  --context 131072 --kv fp16 --drafting dflash2 --vision cpu \
-  --set vram-reserve-mib=128 --tune skip --no-tui --yes
-
-# fastest vision: force the GPU reader from that run config
+# CPU reader (supported)
 strata launch --stop
-python3 make_vision_gpu_profile.py
-strata serve --profile /tmp/opencode/strata-vision-gpu-128k.json --port 8080
+strata serve --profile qwen4-vision-cpu --port 8080
+
+# fastest: GPU reader, built from the CPU profile
+python3 make_vision_gpu_profile.py \
+  --config ~/.config/strata/run-profiles/strata-vision-cpu-128k.json \
+  --out ~/.config/strata/run-profiles/strata-vision-gpu-128k.json
+strata serve --profile ~/.config/strata/run-profiles/strata-vision-gpu-128k.json --port 8080
 ```
 
 ## Scripts
@@ -97,7 +102,7 @@ python3 bench_server.py --label llama_q4 --engine llama --reps 3 --predict 256 \
 python3 bench_server.py --label strata_gsq --engine strata --reps 3 --predict 256 \
   --prompt-file data/wikitext2-test.txt --prompt-slices 6000
 
-# Vision, Strata already running with --vision cpu or the GPU profile
+# Vision, Strata already running with the vision profile
 python3 bench_vision.py --label strata_gsq_vision_cpu --engine strata --reps 3
 ```
 
@@ -137,3 +142,8 @@ Native caches only; no duplicate model directory:
 
 The GGUF shards are the canonical files; Strata's model folder contains symlinks
 to them. A blanket cache wipe breaks the Strata install.
+
+The local install prunes files the recommended GSQ config does not load, so a
+listed file may be absent; it is downloaded again when a benchmark or launch
+needs it. Serving text and vision needs only Strata's prepared trunk, pack, Q6
+PLE and the `mtp-rt-blk40/` runtime (rebuilt on launch if missing).
