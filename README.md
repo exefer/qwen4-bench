@@ -2,7 +2,7 @@
 
 Benchmark harnesses and raw data for **Qwen4-35B-A3B** on an 8 GiB RTX 3060 Ti
 (i5-12400, 31 GiB RAM, 131k context), comparing **llama.cpp 13088** with
-**Strata 0.2.29**. Full results and reproduction commands:
+**Strata 0.2.29** on text and pictures. Full results and reproduction commands:
 [`qwen4-35b-a3b-benchmarks.md`](./qwen4-35b-a3b-benchmarks.md).
 
 ## Use this
@@ -26,11 +26,47 @@ GSQ is 36% faster than Q4_K_XL for 0.9% worse perplexity (inside the error bar).
 Q5_K_XL is slower than Q4 with no measurable quality gain. Q8_K_XL cannot fit
 this machine (62 GB of weights against 39 GB of RAM+VRAM) and is not benchmarked.
 
+### Vision
+
+One 800×600 test picture per repetition, fresh marker each time; TTFT is
+client-side to the first answer token; all four questions correct (colour of the
+circle/square, text, side).
+
+| Reader | Run | TTFT per picture | Text while the reader is idle | Peak VRAM |
+|---|---|---|---:|---:|
+| **GPU (fastest)** | Strata + GSQ, 128k, profile override | **0.49 s** warm (1.7–2.0 s first ever) | 119–125 t/s | 7,419 MiB (7,599 idle) |
+| CPU (supported flag) | Strata + GSQ, 128k, `--vision cpu` | 2.53 s (2.49–2.75) | 128.4 t/s | 7,599 MiB |
+| GPU | llama.cpp + GSQ, 32k, `-mm` | 0.95 s warm (1.78 s first) | ≈40 t/s | 6,672 MiB |
+| CPU | llama.cpp + GSQ, 32k, `--no-mmproj-offload` | 6.06 s (5.93–6.70) | ≈40 t/s | 7,666 MiB |
+
+`strata launch --vision gpu` is **silently resolved to the CPU reader** on a card
+under 24 GiB (setup policy in Control 0.1.77); the run config records
+`vision.gpu=false`. For an always-ready default, replace `--vision off` in the
+text command with `--vision cpu`: text throughput is unchanged and each picture
+costs ~2.5 s. The measured GPU path is the same config edited through
+`make_vision_gpu_profile.py` and started with `strata serve --profile`; see the
+benchmark doc. The CPU reader is the supported, zero-maintenance choice and does
+not touch text speed; it does stay resident (~1.1 GB RAM) after the first picture.
+
+```bash
+# supported vision: launch once with the CPU reader
+strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
+  --context 131072 --kv fp16 --drafting dflash2 --vision cpu \
+  --set vram-reserve-mib=128 --tune skip --no-tui --yes
+
+# fastest vision: force the GPU reader from that run config
+strata launch --stop
+python3 make_vision_gpu_profile.py
+strata serve --profile /tmp/opencode/strata-vision-gpu-128k.json --port 8080
+```
+
 ## Scripts
 
 | File | Purpose |
 |---|---|
 | `bench_server.py` | Fixed-prompt client for `llama serve` or an already-running Strata; PP/TG/TTFT, peak VRAM/RAM, MTP acceptance. `--prompt-slices N` forces real prefill (a nonce does **not** defeat Strata's prefix cache). |
+| `bench_vision.py` | One fresh marked picture per repetition; client-side TTFT/wall, quality checks, peak VRAM/RAM. Starts `llama serve` for `--engine llama`, or uses the running Strata. |
+| `make_vision_gpu_profile.py` | Copies a Strata run config and sets `vision.gpu=true` for `strata serve --profile`; does not modify the state file. |
 | `run_strata_sweep.sh` | Strata KV formats and speculative settings, natural-text slices. |
 | `run_strata_std.sh` | `strata bench run` standard suite for the finalist Strata configs. |
 | `run_dflash_sweep.sh` | DFlash2 × KV combinations, short and 120k. |
@@ -42,7 +78,9 @@ this machine (62 GB of weights against 39 GB of RAM+VRAM) and is not benchmarked
 | `bench_llamacpp.py`, `bench_strata.py` | Older harnesses, kept for history. Prefer `bench_server.py`. |
 
 `logs/` holds one JSON per measured run plus server logs; `logs/collected.md` is
-the generated summary. `data/wikitext2-test.txt` is the fixed quality/prompt corpus.
+the generated summary. `data/wikitext2-test.txt` is the fixed quality/prompt corpus;
+`data/vision_test.png` is the reference picture (red circle left, blue square
+right, “VISION 42”).
 
 ## Reproduce a serving number
 
@@ -58,11 +96,16 @@ python3 bench_server.py --label llama_q4 --engine llama --reps 3 --predict 256 \
 # Strata, already launched with the command above
 python3 bench_server.py --label strata_gsq --engine strata --reps 3 --predict 256 \
   --prompt-file data/wikitext2-test.txt --prompt-slices 6000
+
+# Vision, Strata already running with --vision cpu or the GPU profile
+python3 bench_vision.py --label strata_gsq_vision_cpu --engine strata --reps 3
 ```
 
 `bench_server.py` starts `llama serve` itself; for Strata it expects
 `http://127.0.0.1:8080` to be up. Each run writes `logs/server_<label>.json` and
-`.log`.
+`.log`. `bench_vision.py` follows the same pattern and writes
+`logs/vision_<label>.json`; each repetition sends a freshly marked copy of the
+test scene, so no image or prefix cache can hide the encoder work.
 
 ## Versions
 
@@ -89,7 +132,7 @@ Native caches only; no duplicate model directory:
 
 ~/.local/share/strata/Strata-data/models/qwen4-35b-a3b/   # symlinks only
 
-~/.cache/llama.cpp/mmproj-BF16.gguf                       # kept, vision off
+~/.cache/llama.cpp/mmproj-BF16.gguf                       # vision projector (903 MB)
 ```
 
 The GGUF shards are the canonical files; Strata's model folder contains symlinks

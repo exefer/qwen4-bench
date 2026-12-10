@@ -64,6 +64,39 @@ def bench_server_table(pattern, title, long_context=False, min_pp=0):
         )
 
 
+def vision_table():
+    rows = []
+    for path in sorted(glob.glob(os.path.join(LOGS, "vision_*.json"))):
+        d = load(path)
+        if not d or d.get("kind") != "vision" or "median" not in d:
+            continue
+        m = d["median"]
+        mm = d.get("min_max") or {}
+        mt = m.get("ttft_s")
+        lo_hi = mm.get("ttft_s") or [mt, mt]
+        label = d.get("label", os.path.basename(path)[:-5])
+        low = label.lower()
+        if d.get("mmproj_cpu") is True or ("cpu" in low and "gpu" not in low):
+            reader = "CPU"
+        elif d.get("mmproj_cpu") is False or "gpu" in low:
+            reader = "GPU"
+        else:
+            reader = "—"
+        passed = m.get("passed")
+        quality = f"{passed:.0f}/4" if passed is not None else "—"
+        rows.append((label, reader, mt, lo_hi, quality, m.get("peak_vram_mib"),
+                     m.get("peak_ram_mib")))
+    if not rows:
+        return
+    print("\n### Vision — fresh 800×600 picture per rep\n")
+    print("| label | reader | TTFT s (median, min–max) | quality | peak VRAM MiB | peak RAM MiB |")
+    print("|---|---|---:|---:|---:|---:|")
+    for label, reader, mt, lo_hi, quality, vram, ram in rows:
+        spread = f"{mt:.2f} ({lo_hi[0]:.2f}–{lo_hi[1]:.2f})" if mt is not None else "—"
+        print(f"| `{label}` | {reader} | {spread} | {quality} | "
+              f"{fnum(vram, 0)} | {fnum(ram, 0)} |")
+
+
 def llamabench_table():
     print("\n### llama.cpp — llama-bench (no speculative decoding)\n")
     print("| label | PP@512 t/s | TG@128 t/s |")
@@ -150,3 +183,4 @@ if __name__ == "__main__":
             )
     std_table()
     ppl_table()
+    vision_table()

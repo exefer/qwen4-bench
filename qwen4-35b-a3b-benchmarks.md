@@ -1,7 +1,8 @@
 # Qwen4-35B-A3B on 8 GiB: llama.cpp vs Strata
 
 Measured **2026-12-09** on the same machine, same GGUF files, same 131,072-token
-context. Supersedes the 2026-12-06 numbers; every table below is from the new runs.
+context; pictures added **2026-12-10** on the same build. Supersedes the
+2026-12-06 numbers; every table below is from the new runs.
 
 ## Use this
 
@@ -37,9 +38,21 @@ Winners:
 | Speed | Strata + GSQ, fp16 KV, DFlash2 — **128.3 t/s** slice / **146.4 t/s** suite-short | Strata + GSQ, int8 KV, MTP 3 — 132.0 t/s slice / **133.9 t/s** suite-4k (a tie) |
 | Quality | Q4_K_XL — **PPL 6.5555** | Q5_K_XL — 6.5635 (tie) |
 | VRAM | llama.cpp + GSQ, q4_0 KV, `ncmoe 35` — **4,575 MiB** @ 36.4 t/s | llama.cpp + Q4, q4_0 KV, `ncmoe 39` — 5,191 MiB @ 32.7 t/s |
+| Vision | Strata + GSQ, 128k, **GPU reader** — **0.49 s**/picture warm, 4/4 | Strata + GSQ, 128k, CPU reader — 2.53 s, no text penalty |
 
 The two GSQ Strata configs are within run-to-run noise (±3–5 t/s). DFlash2 is the
 pick for lower VRAM and better 16k; int8/MTP 3 has the single best 4k number.
+
+**Pictures:** the GPU reader is 5.1× faster than the CPU reader and still fits
+128k (7,419 MiB while reading; 7,599 idle). If pictures matter at all, use
+`--vision cpu` instead of `--vision off` in the default command: the text table
+does not change (128.4 t/s was measured with the CPU reader enabled) and each
+picture costs ~2.5 s. On
+this 8 GiB card `strata launch --vision gpu` silently falls back to the CPU
+reader (setup's under-24-GiB policy); the GPU path below is the same config with
+`vision.gpu=true`, started via `strata serve --profile`.
+
+The CPU reader is the supported, zero-maintenance choice and never slows text.
 
 ## Test environment
 
@@ -96,6 +109,57 @@ the cost of streaming 44 GB through 31 GiB of RAM. llama.cpp at 128k only fits w
 q4_0 KV to keep the KV on the card; pushing q8 KV into RAM collapses decode to
 6 t/s. Q5/GSQ llama.cpp at 128k is not a viable configuration on this machine and
 is therefore not reported.
+
+### Vision — one picture at 128k
+
+A fresh 800×600 PNG per repetition (red circle left, blue square right, “VISION
+42”, one unique marker), four questions, `max_tokens 100–200`, greedy; TTFT is
+client-side to the first answer token. Strata turns the picture into 289 image
+tokens (370 prompt tokens with the question); llama.cpp's template produces 545
+prompt tokens for the same picture and question. The answers were identical in
+every run (4/4).
+
+| Engine | Reader | Context | TTFT s (median, range) | Quality | Text TG idle | Peak VRAM MiB | Peak RAM MiB |
+|---|---|---|---:|---:|---:|---:|---:|
+| Strata GSQ | **GPU** (profile override) | 128k | **0.49** (0.48–0.49; first 1.7–2.0) | 4/4 | 119–125 | 7,419 (7,599 idle) | 21.6 |
+| Strata GSQ | CPU (`--vision cpu`) | 128k | 2.53 (2.49–2.75) | 4/4 | **128.4** | 7,599 | 21.9 |
+| llama.cpp GSQ | GPU (`-mm`, default offload) | 32k | 0.95 (0.94–0.95; first 1.78) | 4/4 | ≈40 | 6,672 | 13.4 |
+| llama.cpp GSQ | CPU (`--no-mmproj-offload`) | 32k | 6.06 (5.93–6.70) | 4/4 | ≈40 | 7,666 | 12.4 |
+
+Text TG is the same engine's decode with no image in flight: the Strata values are
+the 128k `bench_server.py` runs with the vision reader enabled (PP 1,957–2,166
+t/s); the llama.cpp values are from the vision runs at `ncmoe 32` (the best text
+config, `ncmoe 25`, reaches 46.1 t/s). RAM is system-used peak for both engines in
+this table.
+
+- **The GPU reader is the vision winner.** Warm TTFT is 0.49 s vs 2.53 s on the
+  CPU (5.1×). The very first picture after a server start pays a one-time CUDA
+  initialisation (1.7–2.0 s); after 120 s without a picture the encoder stops, and
+  the next one reloads in 0.62 s while prefill runs (4.1× faster than the CPU).
+  Almost all of the warm 0.49 s is the 370-token prefill (~0.40–0.45 s), not the
+  encoder.
+- **`strata launch --vision gpu` does not do this on an 8 GiB card.** Setup's
+  `vision_word()` returns `"yes"` for native families (Qwen4 included), so setup
+  applies its under-24-GiB policy: the CPU reader, recorded as
+  `"vision": {"gpu": false, ...}` with no warning. `make_vision_gpu_profile.py`
+  flips that one field in a copy and `strata serve --profile` then starts the same
+  reader with `--gpu` (Control 0.1.77). This is a manual override, not a
+  supported launch flag.
+- **The GPU reader fits, but it costs text speed while it is loaded.** The encoder
+  holds ~0.9–1.1 GiB; during that window Strata shrinks the expert cache and text
+  decode falls from 119–125 to ~102 t/s (−15–20%). The encoder unloads after
+  `vision.elastic_idle_s` (120 s by default), the cache takes the VRAM back, and
+  text returns to ~125 t/s (the CPU-reader config measures 128.4). The CPU reader
+  uses no VRAM and showed no text penalty (126.8 t/s after an image), but it stays
+  loaded once started (~1.1 GB RSS, 6 threads). Set `elastic_idle_s` lower in the
+  profile if text latency right after pictures matters more than warm image
+  latency.
+- **llama.cpp loses on both axes.** Its GPU reader (0.95 s) is 2× slower than
+  Strata's, its CPU reader (6.06 s) is 2.4× slower, and its text decode is ~3×
+  slower. It is also limited to 32k here; 128k does not fit with vision.
+- **Quality is not a differentiator at this size.** All four configurations read
+  the synthetic scene correctly. This is a latency/VRAM test, not a broad visual
+  quality benchmark.
 
 ### Strata standard suite (`strata bench run`)
 
@@ -161,6 +225,29 @@ strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
 `--tune skip` matters: Strata's autotuner chose worse settings for this card.
 `vram-reserve-mib=128` is the measured sweet spot; 64 MiB is not stable at 128k.
 
+### Vision
+
+Supported path — CPU reader, no text penalty:
+
+```bash
+strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
+  --context 131072 --kv fp16 --drafting dflash2 --vision cpu \
+  --set vram-reserve-mib=128 --tune skip --no-tui --yes
+```
+
+Fastest path — GPU reader. The normal launch above must have written the reader
+settings once; then copy the run config with `vision.gpu=true` and start it:
+
+```bash
+strata launch --stop
+python3 make_vision_gpu_profile.py
+strata serve --profile /tmp/opencode/strata-vision-gpu-128k.json --port 8080
+```
+
+`make_vision_gpu_profile.py` never edits the state file. Add `--idle 30` to give
+the encoder's VRAM back sooner (shorter text penalty window, more reloads), or
+`--idle 600` to keep it warm longer. The default is 120 s.
+
 ### llama.cpp
 
 **Q4_K_XL — 32k, 45.2 t/s:**
@@ -203,6 +290,11 @@ GSQ needs `--ple`: the PLE table is a separate Q8_0 shard, shared with Q6_K_XL.
 The GSQ weights are IQ3_XXS and the KV here is q4_0 — this is the low-quality,
 maximum-speed corner. For q8 KV, use `ncmoe 30` (39.5 t/s, 6.3 GiB VRAM).
 
+For pictures, add `-mm ~/.cache/llama.cpp/mmproj-BF16.gguf` and raise `ncmoe` to
+32 to make room (0.95 s GPU TTFT). Add `--no-mmproj-offload` to keep the encoder
+on the CPU (6.06 s). Vision is 32k-only here; the 128k GSQ configuration does not
+leave room for the projector.
+
 **Q4_K_XL at 128k** needs the q4_0 KV compromise:
 
 ```bash
@@ -243,6 +335,13 @@ itself, so the fastest GSQ command is the one without speculation.
   TTFT is client-side and includes queueing. `ignore_eos` + fixed 256/64-token caps.
 - **Memory**: `nvidia-smi` and `/proc/meminfo` sampled at 0.2 s; llama.cpp also
   records the process `VmHWM`.
+- **Vision**: `bench_vision.py` draws a fresh 800×600 PNG per repetition (same
+  scene, one unique marker so no image cache can hit), sends it through the
+  OpenAI-compatible `/v1/chat/completions` stream, and times the first content
+  token. Quality is four substring checks (red, blue, “VISION 42”, left). Strata
+  uses the already-running server; llama.cpp starts `llama serve` with `-mm`.
+  There is no separate warm-up image: the first rep pays any one-time encoder
+  initialisation, so the table reports both the median and that first value.
 - **Quality**: `llama-perplexity -c 2048 --chunks 16` on the full wikitext-2 test
   split. PPL is deterministic; re-running Q4 reproduced 6.5555 exactly.
 - **Tools**: `llama-bench` for non-spec PP/TG sweeps, `llama serve` +
@@ -252,7 +351,9 @@ itself, so the fastest GSQ command is the one without speculation.
 
 Spot-check re-runs of the documented commands reproduced the table within noise:
 GSQ Strata 1977 PP / 124.3 TG (vs 1966 / 128.3), Q4 llama.cpp 619 PP / 45.1 TG
-(vs 617 / 45.2), same VRAM. Raw logs, one JSON per run, are in `logs/`; each
+(vs 617 / 45.2), same VRAM. The CPU-vision config re-checked at 1951 PP / 126.8
+TG (vs 1987 / 128.4) and the generated GPU profile at 0.47 s warm (vs 0.49),
+4/4. Raw logs, one JSON per run, are in `logs/`; each
 llama.cpp JSON contains the full `llama serve` command and each Strata JSON
 contains the full `strata launch` command plus the measured fields. The
 standard-suite JSONs contain their own `run.command`. `collect_results.py`
@@ -279,6 +380,10 @@ regenerates the tables above from them.
   on 13088 q8 wins (45.2 vs 43.6) and avoids the KV-quality trade-off.
 - **Q5 file pin**: use HF revision `85a51187…`; the file served from `main` today has
   a different hash (`22db74d3…` vs pinned `763bd7a2…`). Strata verifies the pin.
+- **Pictures in 0.2.29 (Control 0.1.77)**: the CPU reader works from
+  `--vision cpu`. On this 8 GiB card `--vision gpu` is silently resolved to CPU
+  by setup; the measured GPU path needs the profile override above. The reader
+  file is `mmproj-BF16.gguf` (903 MB) in the llama.cpp cache.
 - **Dropped**: `UD-IQ3_S` (user request, deleted) and `UD-Q8_K_XL` (cannot fit).
   `UD-IQ4_XS` was skipped for disk/time; it is not needed to establish the ordering.
 
@@ -297,10 +402,13 @@ Canonical files stay in the caches that llama.cpp/Strata already use:
 └── snapshots/44ffdcf7…/…-IQ3_XXS-00001-of-00002.gguf
 
 ~/.local/share/strata/Strata-data/models/qwen4-35b-a3b/   # symlinks only
+
+~/.cache/llama.cpp/mmproj-BF16.gguf                       # vision projector, 902,822,144 B
 ```
 
 Sizes: Q4 trunk 24.7 GB + PLE 11.5 GB; Q5 27.8 + 15.4 GB; Q6 PLE 21.8 GB; GSQ
-15.5 GB + the shared Q6 PLE. Q8 would add 40.5 GB trunk — hence the exclusion.
+15.5 GB + the shared Q6 PLE; vision projector 0.9 GB. Q8 would add 40.5 GB trunk
+— hence the exclusion.
 
 ## Known limitations
 
@@ -318,6 +426,19 @@ Sizes: Q4 trunk 24.7 GB + PLE 11.5 GB; Q5 27.8 + 15.4 GB; Q6 PLE 21.8 GB; GSQ
   templates/tool calls; PPL is the quality metric here.
 - **Flash attention cannot be disabled** with quantized KV (`--fa off` errors:
   quantized V cache requires flash_attn).
-- **Vision is off** everywhere; the BF16 projector is kept but unused.
+- **The GPU vision path is a profile override, not a supported launch flag.**
+  `strata launch --vision gpu` resolves to the CPU reader on cards under 24 GiB
+  (setup policy, Control 0.1.77) and records `vision.gpu=false`; use
+  `make_vision_gpu_profile.py` + `strata serve --profile`. Re-running
+  `strata launch` overwrites the override.
+- **The GPU reader costs text speed while it is loaded.** It holds ~1 GiB of VRAM
+  for 120 s after the last picture; the expert cache shrinks and decode falls
+  15–20% until it unloads. The CPU reader has no such window, but once started it
+  stays resident (~1.1 GB RAM, 6 threads) until the server stops.
+- **The vision test is one synthetic scene** (four checks, 4/4 everywhere). It
+  measures encoder + prefill latency and fit, not broad visual quality, OCR, or
+  small-detail accuracy.
+- **llama.cpp vision is 32k-only here.** At 128k the model plus projector do not
+  fit on 8 GiB; the CPU reader is also 6× slower than its GPU reader.
 - **Strata model paths are symlinks** into the HF cache. Do not wipe
   `~/.cache/huggingface` or `~/.local/share/strata/Strata-data` independently.
