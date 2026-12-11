@@ -1,0 +1,93 @@
+{
+ "label": "verify_strata_vision_gpu",
+ "engine": "strata",
+ "kind": "vision",
+ "mmproj": "/home/exefer/.cache/llama.cpp/mmproj-BF16.gguf",
+ "mmproj_cpu": null,
+ "command": "strata (already running)",
+ "load_s": null,
+ "reps": 2,
+ "predict": 100,
+ "seed": 42,
+ "median": {
+  "ttft_s": 1.0723907947540283,
+  "wall_s": 1.2499290704727173,
+  "passed": 4.0,
+  "prompt_tokens": 370.0,
+  "completion_tokens": 24.0,
+  "peak_vram_mib": 7419.0,
+  "peak_ram_mib": 21462.0
+ },
+ "min_max": {
+  "ttft_s": [
+   0.4714772701263428,
+   1.6733043193817139
+  ],
+  "wall_s": [
+   0.6265010833740234,
+   1.8733570575714111
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "ttft_s": 1.6733043193817139,
+   "wall_s": 1.8733570575714111,
+   "answer": "(1) Red\n(2) Blue\n(3) VISION 42\n(4) Left",
+   "checks": {
+    "red": true,
+    "blue": true,
+    "text": true,
+    "side": true
+   },
+   "passed": 4,
+   "prompt_tokens": 370,
+   "completion_tokens": 24,
+   "timings": {
+    "cache_n": 0,
+    "prompt_n": 370,
+    "prompt_ms": 411.1,
+    "prompt_per_token_ms": 1.111,
+    "prompt_per_second": 900.0,
+    "predicted_n": 24,
+    "predicted_ms": 210.3,
+    "predicted_per_token_ms": 8.763,
+    "predicted_per_second": 114.1,
+    "draft_n": 30,
+    "draft_n_accepted": 17
+   },
+   "peak_vram_mib": 7419,
+   "peak_ram_mib": 21415
+  },
+  {
+   "run": 1,
+   "ttft_s": 0.4714772701263428,
+   "wall_s": 0.6265010833740234,
+   "answer": "(1) Red\n(2) Blue\n(3) VISION 42\n(4) Left",
+   "checks": {
+    "red": true,
+    "blue": true,
+    "text": true,
+    "side": true
+   },
+   "passed": 4,
+   "prompt_tokens": 370,
+   "completion_tokens": 24,
+   "timings": {
+    "cache_n": 0,
+    "prompt_n": 370,
+    "prompt_ms": 396.6,
+    "prompt_per_token_ms": 1.072,
+    "prompt_per_second": 932.9,
+    "predicted_n": 24,
+    "predicted_ms": 163.8,
+    "predicted_per_token_ms": 6.825,
+    "predicted_per_second": 146.5,
+    "draft_n": 28,
+    "draft_n_accepted": 17
+   },
+   "peak_vram_mib": 7419,
+   "peak_ram_mib": 21509
+  }
+ ]
+}

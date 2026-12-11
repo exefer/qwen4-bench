@@ -1,0 +1,32 @@
+[
+[New LWP 10225 (id 2)]
+[New LWP 10224 (id 3)]
+[New LWP 10223 (id 4)]
+[New LWP 10222 (id 5)]
+[New LWP 10221 (id 6)]
+[New LWP 10190 (id 7)]
+[New LWP 10189 (id 8)]
+[New LWP 10185 (id 9)]
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/usr/lib/libthread_db.so.1".
+[Switching to thread 1 (Thread 0x7fdc021bc000 (LWP 10184))]
+0x00007fdc030b59e2 in ?? () from /usr/lib/libc.so.6
+#0  0x00007fdc030b59e2 in ?? () from /usr/lib/libc.so.6
+#1  0x00007fdc031302a8 in wait4 () from /usr/lib/libc.so.6
+#2  0x00007fdc02322a75 in ?? () from /usr/lib/libggml-base.so.1
+#3  0x00007fdc02322c61 in ggml_abort () from /usr/lib/libggml-base.so.1
+#4  0x00007fdbef7ae311 in ggml_cuda_error(char const*, char const*, char const*, int, char const*) () from /usr/lib/libggml-cuda.so.1
+#5  0x00007fdbef7ce4a8 in ggml_cuda_pool_vmm::alloc(unsigned long, unsigned long*) () from /usr/lib/libggml-cuda.so.1
+#6  0x00007fdbef7c3820 in ?? () from /usr/lib/libggml-cuda.so.1
+#7  0x00007fdbef7c5033 in ?? () from /usr/lib/libggml-cuda.so.1
+#8  0x00007fdbef7cb820 in ?? () from /usr/lib/libggml-cuda.so.1
+#9  0x00007fdc02352acc in ggml_backend_sched_graph_compute_async () from /usr/lib/libggml-base.so.1
+#10 0x00007fdc02695d8a in llama_context::graph_compute(ggml_cgraph*, bool) () from /usr/lib/libllama.so.1
+#11 0x00007fdc0268cc8b in llama_context::process_ubatch(llama_ubatch const&, llm_graph_type, llama_memory_context_i*, ggml_status&) () from /usr/lib/libllama.so.1
+#12 0x00007fdc02699e3f in llama_context::decode(llama_batch_ext const&) () from /usr/lib/libllama.so.1
+#13 0x00007fdc03290755 in ?? () from /usr/lib/libllama-bench-impl.so
+#14 0x00007fdc0329761b in llama_bench(int, char**) () from /usr/lib/libllama-bench-impl.so
+#15 0x00007fdc03027d0e in ?? () from /usr/lib/libc.so.6
+#16 0x00007fdc03027e4b in __libc_start_main () from /usr/lib/libc.so.6
+#17 0x000056015bf90055 in ?? ()
+[Inferior 1 (process 10184) detached]

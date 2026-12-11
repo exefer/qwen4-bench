@@ -1,2 +1,10 @@
-logs/
+# Logs: commit structured results, generated summaries and provenance.
+# Raw sweep transcripts are volatile and stay local.
+logs/*
+!logs/*.json
+!logs/*.md
+!logs/*.txt
+!logs/strata_summaries.jsonl
+!logs/std_*/
+logs/std_*/outputs.jsonl
 __pycache__/

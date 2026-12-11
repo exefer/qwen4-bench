@@ -82,8 +82,11 @@ strata serve --profile ~/.config/strata/run-profiles/strata-vision-gpu-128k.json
 | `collect_results.py` | Rebuilds the doc tables from `logs/*.json` (`python3 collect_results.py > logs/collected.md`). |
 | `bench_llamacpp.py`, `bench_strata.py` | Older harnesses, kept for history. Prefer `bench_server.py`. |
 
-`logs/` holds one JSON per measured run plus server logs; `logs/collected.md` is
-the generated summary. `data/wikitext2-test.txt` is the fixed quality/prompt corpus;
+`logs/` keeps the per-run JSONs, `collected.md` and the standard-suite
+provenance metadata under version control; verbose sweep transcripts (`.log`,
+`.out`, `.err`, `.jsonl`, `.progress`) are ignored because they churn. Strata
+JSONs record the measured fields but not the launch command — that lives in the
+Strata run profile, not this repo. `data/wikitext2-test.txt` is the fixed quality/prompt corpus;
 `data/vision_test.png` is the reference picture (red circle left, blue square
 right, “VISION 42”).
 

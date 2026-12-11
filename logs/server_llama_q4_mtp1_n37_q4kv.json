@@ -1,0 +1,78 @@
+{
+ "label": "llama_q4_mtp1_n37_q4kv",
+ "engine": "llama",
+ "command": "llama serve -m /home/exefer/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf -c 32768 -fa on --no-mmproj --no-webui --port 8080 --seed 42 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 -ngl 99 -ncmoe 37 -fa on -ctk q4_0 -ctv q4_0 -lm none -lzm on --spec-type draft-mtp --spec-draft-n-max 1",
+ "load_s": 12.698521137237549,
+ "reps": 3,
+ "predict": 256,
+ "repeat": 12,
+ "seed": 42,
+ "median": {
+  "pp_tps": 576.7288929414115,
+  "tg_tps": 34.951568091822566,
+  "ttft_s": 4.554444,
+  "peak_vram_mib": 6311,
+  "peak_ram_mib": 23024,
+  "rss_hwm_mib": 21323,
+  "draft_n": 149,
+  "draft_accepted": 106
+ },
+ "min_max": {
+  "tg_tps": [
+   34.24743543787629,
+   36.73360201202183
+  ],
+  "pp_tps": [
+   576.1405783011054,
+   594.5232931444858
+  ],
+  "ttft_s": [
+   4.314381,
+   4.676374
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "prompt_n": 2624,
+   "predict_n": 256,
+   "pp_tps": 576.1405783011054,
+   "tg_tps": 36.73360201202183,
+   "ttft_s": 4.554444,
+   "wall_s": 11.518678188323975,
+   "peak_vram_mib": 6311,
+   "peak_ram_mib": 22811,
+   "draft_n": 143,
+   "draft_accepted": 111,
+   "rss_hwm_mib": 21004
+  },
+  {
+   "run": 1,
+   "prompt_n": 2697,
+   "predict_n": 256,
+   "pp_tps": 576.7288929414115,
+   "tg_tps": 34.951568091822566,
+   "ttft_s": 4.676374,
+   "wall_s": 11.994125127792358,
+   "peak_vram_mib": 6311,
+   "peak_ram_mib": 23024,
+   "draft_n": 149,
+   "draft_accepted": 106,
+   "rss_hwm_mib": 21323
+  },
+  {
+   "run": 2,
+   "prompt_n": 2565,
+   "predict_n": 256,
+   "pp_tps": 594.5232931444858,
+   "tg_tps": 34.24743543787629,
+   "ttft_s": 4.314381,
+   "wall_s": 11.784981727600098,
+   "peak_vram_mib": 6311,
+   "peak_ram_mib": 23220,
+   "draft_n": 150,
+   "draft_accepted": 105,
+   "rss_hwm_mib": 21528
+  }
+ ]
+}

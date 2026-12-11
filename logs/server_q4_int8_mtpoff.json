@@ -1,0 +1,76 @@
+{
+ "label": "q4_int8_mtpoff",
+ "engine": "strata",
+ "command": "strata launch ... (server already running; see install/launch config)",
+ "load_s": null,
+ "reps": 3,
+ "predict": 256,
+ "repeat": 12,
+ "seed": 42,
+ "median": {
+  "pp_tps": 2158.4,
+  "tg_tps": 77.3,
+  "ttft_s": 1.2157,
+  "peak_vram_mib": 7683,
+  "peak_ram_mib": 27071,
+  "rss_hwm_mib": null,
+  "draft_n": 24,
+  "draft_accepted": 7
+ },
+ "min_max": {
+  "tg_tps": [
+   77.2,
+   77.7
+  ],
+  "pp_tps": [
+   2138.0,
+   2165.7
+  ],
+  "ttft_s": [
+   1.1997,
+   1.2452999999999999
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "prompt_n": 2624,
+   "predict_n": 256,
+   "pp_tps": 2158.4,
+   "tg_tps": 77.2,
+   "ttft_s": 1.2157,
+   "wall_s": 4.539198398590088,
+   "peak_vram_mib": 7683,
+   "peak_ram_mib": 27015,
+   "draft_n": 24,
+   "draft_accepted": 7
+  },
+  {
+   "run": 1,
+   "prompt_n": 2697,
+   "predict_n": 256,
+   "pp_tps": 2165.7,
+   "tg_tps": 77.7,
+   "ttft_s": 1.2452999999999999,
+   "wall_s": 4.543885231018066,
+   "peak_vram_mib": 7683,
+   "peak_ram_mib": 27071,
+   "draft_n": 34,
+   "draft_accepted": 11
+  },
+  {
+   "run": 2,
+   "prompt_n": 2565,
+   "predict_n": 256,
+   "pp_tps": 2138.0,
+   "tg_tps": 77.3,
+   "ttft_s": 1.1997,
+   "wall_s": 4.517834901809692,
+   "peak_vram_mib": 7683,
+   "peak_ram_mib": 27224,
+   "draft_n": 13,
+   "draft_accepted": 1
+  }
+ ],
+ "launch_command": "strata launch --family qwen4-35b-a3b --model UD-Q4_K_XL --context 131072 --kv int8 --mtp off --vision off --set vram-reserve-mib=128 --tune skip --no-tui --yes"
+}

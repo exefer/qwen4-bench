@@ -1,0 +1,78 @@
+{
+ "label": "llama_gsq_nospec_n26_q4kv",
+ "engine": "llama",
+ "command": "llama serve -m /home/exefer/.cache/hfdl/iq3xxs.gguf -c 32768 -fa on --no-mmproj --no-webui --port 8080 --seed 42 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 -ngl 99 -ncmoe 26 -fa on -ctk q4_0 -ctv q4_0 -lm none -lzm on --ple /home/exefer/.cache/hfdl/q6_2.gguf",
+ "load_s": 6.008147716522217,
+ "reps": 3,
+ "predict": 256,
+ "repeat": 12,
+ "seed": 42,
+ "median": {
+  "pp_tps": 983.9234137655154,
+  "tg_tps": 42.94507560606869,
+  "ttft_s": 2.688469,
+  "peak_vram_mib": 7293,
+  "peak_ram_mib": 11808,
+  "rss_hwm_mib": 10452,
+  "draft_n": null,
+  "draft_accepted": null
+ },
+ "min_max": {
+  "tg_tps": [
+   42.86578805809575,
+   43.1224801886025
+  ],
+  "pp_tps": [
+   976.0201810026449,
+   1034.8934604416513
+  ],
+  "ttft_s": [
+   2.478516,
+   2.741067
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "prompt_n": 2624,
+   "predict_n": 256,
+   "pp_tps": 976.0201810026449,
+   "tg_tps": 43.1224801886025,
+   "ttft_s": 2.688469,
+   "wall_s": 8.616350889205933,
+   "peak_vram_mib": 7293,
+   "peak_ram_mib": 11496,
+   "draft_n": null,
+   "draft_accepted": null,
+   "rss_hwm_mib": 10091
+  },
+  {
+   "run": 1,
+   "prompt_n": 2697,
+   "predict_n": 256,
+   "pp_tps": 983.9234137655154,
+   "tg_tps": 42.86578805809575,
+   "ttft_s": 2.741067,
+   "wall_s": 8.704355239868164,
+   "peak_vram_mib": 7293,
+   "peak_ram_mib": 11808,
+   "draft_n": null,
+   "draft_accepted": null,
+   "rss_hwm_mib": 10452
+  },
+  {
+   "run": 2,
+   "prompt_n": 2565,
+   "predict_n": 256,
+   "pp_tps": 1034.8934604416513,
+   "tg_tps": 42.94507560606869,
+   "ttft_s": 2.478516,
+   "wall_s": 8.4310781955719,
+   "peak_vram_mib": 7293,
+   "peak_ram_mib": 12209,
+   "draft_n": null,
+   "draft_accepted": null,
+   "rss_hwm_mib": 10804
+  }
+ ]
+}

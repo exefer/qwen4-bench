@@ -1,0 +1,50 @@
+{
+ "label": "q4_dflash2_fp16_120k",
+ "engine": "strata",
+ "command": "strata launch ... (server already running; see install/launch config)",
+ "load_s": null,
+ "reps": 1,
+ "predict": 64,
+ "repeat": 12,
+ "seed": 42,
+ "median": {
+  "pp_tps": 2675.5,
+  "tg_tps": 68.8,
+  "ttft_s": 42.1169,
+  "peak_vram_mib": 7611,
+  "peak_ram_mib": 27372,
+  "rss_hwm_mib": null,
+  "draft_n": 61,
+  "draft_accepted": 31
+ },
+ "min_max": {
+  "tg_tps": [
+   68.8,
+   68.8
+  ],
+  "pp_tps": [
+   2675.5,
+   2675.5
+  ],
+  "ttft_s": [
+   42.1169,
+   42.1169
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "prompt_n": 112683,
+   "predict_n": 64,
+   "pp_tps": 2675.5,
+   "tg_tps": 68.8,
+   "ttft_s": 42.1169,
+   "wall_s": 43.15686869621277,
+   "peak_vram_mib": 7611,
+   "peak_ram_mib": 27372,
+   "draft_n": 61,
+   "draft_accepted": 31
+  }
+ ],
+ "launch_command": "strata launch --family qwen4-35b-a3b --model UD-Q4_K_XL --context 131072 --kv fp16 --drafting dflash2 --vision off --set vram-reserve-mib=128 --tune skip --no-tui --yes"
+}

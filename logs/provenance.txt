@@ -1,0 +1,39 @@
+date: 2026-12-09T11:10:00+01:00
+strata: strata 0.2.29 (build 0.1.77; python 3.12.15 at /home/exefer/.local/share/strata/components/control/0.1.77/python/bin/python3.12)
+strata_engine: 0.1.77 (cuda-cuda13)
+llama.cpp: version: 1.1.1-dev (build 13088, commit 4f9c6e7bfd87267bc80fee13132d0c6227ccf247) built with GNU 16.2.1 for Linux x86_64
+llama-bench: version: 1.1.1-dev (build 13088, commit 4f9c6e7bfd87267bc80fee13132d0c6227ccf247) built with GNU 16.2.1 for Linux x86_64
+gpu: NVIDIA GeForce RTX 3060 Ti, 8192 MiB, 621.73.03
+cuda: 13.5
+cpu: 12th Gen Intel(R) Core(TM) i5-12400
+cores: 12
+ram: 31Gi
+os: Linux 7.3.8-1-cachyos-bore-lto x86_64
+
+models:
+  UD-Q4_K_XL:   trunk 24,719,106,144 B  c70ce391c1a6bb464837e52c5c5648292cb48b7ab38fb01b2238ed0676b97cb8
+                PLE   11,520,258,240 B  419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4  (IQ4_NL)
+  UD-Q5_K_XL:   trunk 27,838,636,640 B  763bd7a23d043d632ed6b98554fd29d9dfd9d2e89634c6bb805ddf1a3a4c954a
+                PLE   15,360,344,256 B  936673997e4764f046df6db5b59875c26b2b7cd0dfeb4e369458b02bb9c2f25e  (Q5_1)
+  UD-Q6_K_XL:   PLE   21,760,487,616 B  537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e  (Q8_0, shared with GSQ)
+  GSQ-RCO-IQ3_XXS: trunk 15,537,914,144 B 6c9edd5ee7913f23bb57160408b0f9c7acf9d92354b84dcaba7bdbc0a0e5b033 + Q6 PLE via --ple
+
+excluded:
+  UD-Q8_K_XL: trunk 40,530,169,952 B + 21.8 GB PLE = 62.3 GB > 31 GiB RAM + 8 GiB VRAM
+  UD-IQ3_S: deleted at user request (not measured)
+
+benchmark_inputs:
+  corpus: data/wikitext2-test.txt (1,288,556 chars, 241,211 words)
+  serving prompt: successive natural-text slices, 6,000 requested chars (~2.5-2.7k tokens)
+  quality: llama-perplexity -c 2048 --chunks 16, same corpus
+  sampling: temp 1.0, top_p 0.95, top_k 20, min_p 0.0, seed 42
+
+vision:
+  projector: ~/.cache/llama.cpp/mmproj-BF16.gguf  902,822,144 B  sha256 db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e
+  test_image: data/vision_test.png  12,974 B  sha256 9735810c16ae04cfc92a34de302f62a892892f95f9f3b68b8bd59e208e41ad39
+              800x600 PNG: red circle left, blue square right, "VISION 42"; a unique marker is added per repetition
+  strata_reader: ~/.local/share/strata/components/shapes/q4_lite/engine/0.1.77-linux-x86_64-cuda-cuda13/strata-vision
+                 own tower qwen3vl_merger, 27 layers, width 1152; 907 MiB GPU / 6 CPU threads
+  harness: bench_vision.py (fresh marked image per rep, client TTFT, 0.2 s VRAM/RAM)
+  notes: Strata --vision gpu resolves to CPU under 24 GiB (Control 0.1.77 setup policy); the GPU row uses a
+         run config copy with vision.gpu=true started by strata serve --profile (make_vision_gpu_profile.py).

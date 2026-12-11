@@ -1,0 +1,50 @@
+{
+ "label": "q4_120k_int8_mtp3",
+ "engine": "strata",
+ "command": "strata launch ... (server already running; see install/launch config)",
+ "load_s": null,
+ "reps": 1,
+ "predict": 64,
+ "repeat": 12,
+ "seed": 42,
+ "median": {
+  "pp_tps": 2151.9,
+  "tg_tps": 64.6,
+  "ttft_s": 52.3052,
+  "peak_vram_mib": 7697,
+  "peak_ram_mib": 26639,
+  "rss_hwm_mib": null,
+  "draft_n": 56,
+  "draft_accepted": 30
+ },
+ "min_max": {
+  "tg_tps": [
+   64.6,
+   64.6
+  ],
+  "pp_tps": [
+   2151.9,
+   2151.9
+  ],
+  "ttft_s": [
+   52.3052,
+   52.3052
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "prompt_n": 112558,
+   "predict_n": 64,
+   "pp_tps": 2151.9,
+   "tg_tps": 64.6,
+   "ttft_s": 52.3052,
+   "wall_s": 53.593055725097656,
+   "peak_vram_mib": 7697,
+   "peak_ram_mib": 26639,
+   "draft_n": 56,
+   "draft_accepted": 30
+  }
+ ],
+ "launch_command": "strata launch --family qwen4-35b-a3b --model UD-Q4_K_XL --context 131072 --kv int8 --mtp on --set spec=3 --vision off --set vram-reserve-mib=128 --tune skip --no-tui --yes"
+}

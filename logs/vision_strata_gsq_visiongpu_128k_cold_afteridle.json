@@ -1,0 +1,63 @@
+{
+ "label": "strata_gsq_visiongpu_128k_cold_afteridle",
+ "engine": "strata",
+ "kind": "vision",
+ "mmproj": "/home/exefer/.cache/llama.cpp/mmproj-BF16.gguf",
+ "mmproj_cpu": null,
+ "command": "strata (already running)",
+ "load_s": null,
+ "reps": 1,
+ "predict": 100,
+ "seed": 42,
+ "median": {
+  "ttft_s": 0.615687370300293,
+  "wall_s": 0.8935370445251465,
+  "passed": 4,
+  "prompt_tokens": 370,
+  "completion_tokens": 24,
+  "peak_vram_mib": 7605,
+  "peak_ram_mib": 21598
+ },
+ "min_max": {
+  "ttft_s": [
+   0.615687370300293,
+   0.615687370300293
+  ],
+  "wall_s": [
+   0.8935370445251465,
+   0.8935370445251465
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "ttft_s": 0.615687370300293,
+   "wall_s": 0.8935370445251465,
+   "answer": "(1) Red\n(2) Blue\n(3) VISION 42\n(4) Left",
+   "checks": {
+    "red": true,
+    "blue": true,
+    "text": true,
+    "side": true
+   },
+   "passed": 4,
+   "prompt_tokens": 370,
+   "completion_tokens": 24,
+   "timings": {
+    "cache_n": 0,
+    "prompt_n": 370,
+    "prompt_ms": 595.9,
+    "prompt_per_token_ms": 1.611,
+    "prompt_per_second": 620.9,
+    "predicted_n": 24,
+    "predicted_ms": 292.3,
+    "predicted_per_token_ms": 12.179,
+    "predicted_per_second": 82.1,
+    "draft_n": 30,
+    "draft_n_accepted": 17
+   },
+   "peak_vram_mib": 7605,
+   "peak_ram_mib": 21598
+  }
+ ]
+}

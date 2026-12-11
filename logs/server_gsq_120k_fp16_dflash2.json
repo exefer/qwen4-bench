@@ -1,0 +1,50 @@
+{
+ "label": "gsq_120k_fp16_dflash2",
+ "engine": "strata",
+ "command": "strata launch ... (server already running; see install/launch config)",
+ "load_s": null,
+ "reps": 1,
+ "predict": 64,
+ "repeat": 12,
+ "seed": 42,
+ "median": {
+  "pp_tps": 1981.1,
+  "tg_tps": 98.5,
+  "ttft_s": 56.880300000000005,
+  "peak_vram_mib": 7599,
+  "peak_ram_mib": 20385,
+  "rss_hwm_mib": null,
+  "draft_n": 62,
+  "draft_accepted": 31
+ },
+ "min_max": {
+  "tg_tps": [
+   98.5,
+   98.5
+  ],
+  "pp_tps": [
+   1981.1,
+   1981.1
+  ],
+  "ttft_s": [
+   56.880300000000005,
+   56.880300000000005
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "prompt_n": 112683,
+   "predict_n": 64,
+   "pp_tps": 1981.1,
+   "tg_tps": 98.5,
+   "ttft_s": 56.880300000000005,
+   "wall_s": 57.779513359069824,
+   "peak_vram_mib": 7599,
+   "peak_ram_mib": 20385,
+   "draft_n": 62,
+   "draft_accepted": 31
+  }
+ ],
+ "launch_command": "strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS --context 131072 --kv fp16 --drafting dflash2 --vision off --set vram-reserve-mib=128 --tune skip --no-tui --yes"
+}

@@ -1,0 +1,76 @@
+{
+ "label": "gsq_fp16_dflash2",
+ "engine": "strata",
+ "command": "strata launch ... (server already running; see install/launch config)",
+ "load_s": null,
+ "reps": 3,
+ "predict": 256,
+ "repeat": 12,
+ "seed": 42,
+ "median": {
+  "pp_tps": 1966.0,
+  "tg_tps": 128.3,
+  "ttft_s": 1.3456,
+  "peak_vram_mib": 7599,
+  "peak_ram_mib": 20909,
+  "rss_hwm_mib": null,
+  "draft_n": 243,
+  "draft_accepted": 138
+ },
+ "min_max": {
+  "tg_tps": [
+   123.3,
+   137.7
+  ],
+  "pp_tps": [
+   1950.1,
+   1975.0
+  ],
+  "ttft_s": [
+   1.3047,
+   1.3656
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "prompt_n": 2624,
+   "predict_n": 256,
+   "pp_tps": 1950.1,
+   "tg_tps": 123.3,
+   "ttft_s": 1.3456,
+   "wall_s": 3.4283034801483154,
+   "peak_vram_mib": 7599,
+   "peak_ram_mib": 20742,
+   "draft_n": 226,
+   "draft_accepted": 132
+  },
+  {
+   "run": 1,
+   "prompt_n": 2697,
+   "predict_n": 256,
+   "pp_tps": 1975.0,
+   "tg_tps": 128.3,
+   "ttft_s": 1.3656,
+   "wall_s": 3.3674044609069824,
+   "peak_vram_mib": 7599,
+   "peak_ram_mib": 20909,
+   "draft_n": 254,
+   "draft_accepted": 138
+  },
+  {
+   "run": 2,
+   "prompt_n": 2565,
+   "predict_n": 256,
+   "pp_tps": 1966.0,
+   "tg_tps": 137.7,
+   "ttft_s": 1.3047,
+   "wall_s": 3.169069528579712,
+   "peak_vram_mib": 7599,
+   "peak_ram_mib": 20981,
+   "draft_n": 243,
+   "draft_accepted": 148
+  }
+ ],
+ "launch_command": "strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS --context 131072 --kv fp16 --drafting dflash2 --vision off --set vram-reserve-mib=128 --tune skip --no-tui --yes"
+}

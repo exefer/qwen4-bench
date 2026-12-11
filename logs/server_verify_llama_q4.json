@@ -1,0 +1,78 @@
+{
+ "label": "verify_llama_q4",
+ "engine": "llama",
+ "command": "llama serve -m /home/exefer/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/snapshots/85a51187d937d87d799be9a10fa30732ee31432c/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf -c 32768 -fa on --no-mmproj --no-webui --port 8080 --seed 42 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 -c 32768 -fa on -ctk q8_0 -ctv q8_0 -ngl 99 -ncmoe 35 -lm none -lzm on -b 4096 -ub 512 --spec-type draft-mtp --spec-draft-n-max 1 --no-mmproj --no-webui --port 8080 --seed 42 --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0",
+ "load_s": 12.315365076065063,
+ "reps": 3,
+ "predict": 256,
+ "repeat": 12,
+ "seed": 42,
+ "median": {
+  "pp_tps": 618.5759953981799,
+  "tg_tps": 45.07377250860467,
+  "ttft_s": 4.277754,
+  "peak_vram_mib": 7699,
+  "peak_ram_mib": 21792,
+  "rss_hwm_mib": 20148,
+  "draft_n": 145,
+  "draft_accepted": 110
+ },
+ "min_max": {
+  "tg_tps": [
+   44.18012601211471,
+   45.874893588237036
+  ],
+  "pp_tps": [
+   613.4060069840389,
+   654.4913415771174
+  ],
+  "ttft_s": [
+   3.919074,
+   4.3600140000000005
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "prompt_n": 2624,
+   "predict_n": 256,
+   "pp_tps": 613.4060069840389,
+   "tg_tps": 45.07377250860467,
+   "ttft_s": 4.277754,
+   "wall_s": 9.957845449447632,
+   "peak_vram_mib": 7697,
+   "peak_ram_mib": 21508,
+   "draft_n": 144,
+   "draft_accepted": 110,
+   "rss_hwm_mib": 19832
+  },
+  {
+   "run": 1,
+   "prompt_n": 2697,
+   "predict_n": 256,
+   "pp_tps": 618.5759953981799,
+   "tg_tps": 44.18012601211471,
+   "ttft_s": 4.3600140000000005,
+   "wall_s": 10.150190114974976,
+   "peak_vram_mib": 7699,
+   "peak_ram_mib": 21792,
+   "draft_n": 150,
+   "draft_accepted": 105,
+   "rss_hwm_mib": 20148
+  },
+  {
+   "run": 2,
+   "prompt_n": 2565,
+   "predict_n": 256,
+   "pp_tps": 654.4913415771174,
+   "tg_tps": 45.874893588237036,
+   "ttft_s": 3.919074,
+   "wall_s": 9.496755123138428,
+   "peak_vram_mib": 7699,
+   "peak_ram_mib": 22074,
+   "draft_n": 145,
+   "draft_accepted": 110,
+   "rss_hwm_mib": 20499
+  }
+ ]
+}

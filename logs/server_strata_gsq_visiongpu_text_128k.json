@@ -1,0 +1,75 @@
+{
+ "label": "strata_gsq_visiongpu_text_128k",
+ "engine": "strata",
+ "command": "strata launch ... (server already running; see install/launch config)",
+ "load_s": null,
+ "reps": 3,
+ "predict": 256,
+ "repeat": 12,
+ "seed": 42,
+ "median": {
+  "pp_tps": 1636.7,
+  "tg_tps": 110.4,
+  "ttft_s": 1.6032,
+  "peak_vram_mib": 7419,
+  "peak_ram_mib": 22005,
+  "rss_hwm_mib": null,
+  "draft_n": 261,
+  "draft_accepted": 133
+ },
+ "min_max": {
+  "tg_tps": [
+   106.6,
+   111.5
+  ],
+  "pp_tps": [
+   1636.7,
+   1671.3
+  ],
+  "ttft_s": [
+   1.5672000000000001,
+   1.6137000000000001
+  ]
+ },
+ "runs": [
+  {
+   "run": 0,
+   "prompt_n": 2624,
+   "predict_n": 256,
+   "pp_tps": 1636.7,
+   "tg_tps": 110.4,
+   "ttft_s": 1.6032,
+   "wall_s": 3.932753086090088,
+   "peak_vram_mib": 7419,
+   "peak_ram_mib": 21983,
+   "draft_n": 264,
+   "draft_accepted": 140
+  },
+  {
+   "run": 1,
+   "prompt_n": 2697,
+   "predict_n": 256,
+   "pp_tps": 1671.3,
+   "tg_tps": 106.6,
+   "ttft_s": 1.6137000000000001,
+   "wall_s": 4.019829034805298,
+   "peak_vram_mib": 7419,
+   "peak_ram_mib": 22005,
+   "draft_n": 261,
+   "draft_accepted": 126
+  },
+  {
+   "run": 2,
+   "prompt_n": 2565,
+   "predict_n": 256,
+   "pp_tps": 1636.7,
+   "tg_tps": 111.5,
+   "ttft_s": 1.5672000000000001,
+   "wall_s": 3.8691186904907227,
+   "peak_vram_mib": 7419,
+   "peak_ram_mib": 22052,
+   "draft_n": 253,
+   "draft_accepted": 133
+  }
+ ]
+}
