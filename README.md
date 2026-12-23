@@ -5,6 +5,10 @@ Benchmark harnesses and raw data for **Qwen4-35B-A3B** on an 8 GiB RTX 3060 Ti
 **Strata 0.2.29** on text and pictures. Full results and reproduction commands:
 [`qwen4-35b-a3b-benchmarks.md`](./qwen4-35b-a3b-benchmarks.md).
 
+The tables were measured on Strata 0.2.29 (Control 0.1.77). The local install was
+updated on 2026-12-23 to Strata 0.2.40 (Control 0.1.92, Qwen4 engine 0.1.89); the
+benchmark was not re-run on that build.
+
 ## Use this
 
 | Goal | Run | Decode @32k | PPL |
@@ -49,9 +53,11 @@ touch text speed but stays resident (~1.1 GB RAM) after the first picture. The
 measured GPU path is the same config with `vision.gpu=true`, started with
 `strata serve --profile`; see the benchmark doc.
 
-The local install is pruned to the GSQ set, so the GSQ source shard is absent. A
-launch that changes the vision setting (`--vision cpu`) re-runs setup and
-downloads it; enable vision from the saved profile instead:
+The local install keeps the GSQ source shard, the shared Q6_K_XL PLE shard and
+the projector as symlinks to the standard caches, so a `--vision cpu` launch no
+longer has to download them. The saved `qwen4-vision-cpu` profile (which points
+at `~/.config/strata/run-profiles/strata-vision-cpu-128k.json`) remains the
+simplest way to switch modes without replacing the text default:
 
 ```bash
 # CPU reader (supported)
@@ -120,33 +126,45 @@ test scene, so no image or prefix cache can hide the encoder work.
 | Component | Value |
 |---|---|
 | llama.cpp | `1.1.1-dev`, build 13088, commit `4f9c6e7` |
-| Strata | 0.2.29 (engine 0.1.77) |
+| Strata (benchmark) | 0.2.29 (engine/Control 0.1.77) |
+| Strata (installed 2026-12-23) | 0.2.40 (Control 0.1.92; Qwen4 engine 0.1.89) — not re-benchmarked |
 | GPU / driver | RTX 3060 Ti 8 GiB / 621.73.03, CUDA 13.5 |
 | Sampling | temp 1.0, top_p 0.95, top_k 20, min_p 0.0, seed 42 |
 
 ## Model layout
 
-Native caches only; no duplicate model directory:
+Standard shared caches; Strata's model folder holds symlinks for the downloaded
+source files beside its own prepared files:
 
 ```
 ~/.cache/huggingface/hub/models--unsloth--Qwen4-35B-A3B-GGUF/
-  blobs/{c70ce391…,419b9385…}   # UD-Q4_K_XL trunk + PLE
-  blobs/{763bd7a2…,93667399…}   # UD-Q5_K_XL trunk + PLE
-  blobs/537fac73…               # UD-Q6_K_XL PLE (Q8_0, used by GSQ via --ple)
-  snapshots/85a51187…/UD-{Q4,Q5,Q6}_K_XL/
+├── blobs/db3ccef7…                             # mmproj-BF16.gguf (902,822,144 B)
+├── blobs/537fac73…                             # UD-Q6_K_XL PLE, Q8_0 (21,760,487,616 B)
+└── snapshots/252c8a4e…/
+    ├── mmproj-BF16.gguf -> ../../blobs/db3ccef7…
+    └── UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf -> ../../../blobs/537fac73…
 
 ~/.cache/huggingface/hub/models--ISTA-DASLab--Qwen4-35B-A3B-GSQ-RCO-GGUF/
-  snapshots/44ffdcf7…/…-IQ3_XXS-00001-of-00002.gguf
+├── blobs/6c9edd5e…                             # GSQ-RCO-IQ3_XXS shard 1 (15,537,914,144 B)
+└── snapshots/57c1c9fe…/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf -> ../../blobs/6c9edd5e…
 
-~/.local/share/strata/Strata-data/models/qwen4-35b-a3b/   # symlinks only
+~/.cache/llama.cpp/mmproj-BF16.gguf -> …/snapshots/252c8a4e…/mmproj-BF16.gguf
 
-~/.cache/llama.cpp/mmproj-BF16.gguf                       # vision projector (903 MB)
+~/.local/share/strata/Strata-data/models/qwen4-35b-a3b/
+├── Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf -> HF snapshot file
+├── Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf     -> HF snapshot file
+├── mmproj-BF16.gguf                                   -> ~/.cache/llama.cpp/mmproj-BF16.gguf
+├── trunk40-GSQ-RCO-IQ3_XXS.gguf                       # prepared 40-block view (15,051,128,128 B)
+├── mtp-rt-blk40/                                      # prepared drafter
+└── expert-profile-40x256.bin
 ```
 
-The GGUF shards are the canonical files; Strata's model folder contains symlinks
-to them. A blanket cache wipe breaks the Strata install.
+Pinned revisions: Unsloth `252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c`, GSQ-RCO
+`57c1c9fe6aeb68330d48cbe970f17e514896ba88`. The HF snapshot names are relative
+symlinks to content-addressed blobs. SHA-256: GSQ shard 1 `6c9edd5e…`, Q6 PLE
+`537fac73…`, mmproj `db3ccef7…`.
 
-The local install prunes files the recommended GSQ config does not load, so a
-listed file may be absent; it is downloaded again when a benchmark or launch
-needs it. Serving text and vision needs only Strata's prepared trunk, pack, Q6
-PLE and the `mtp-rt-blk40/` runtime (rebuilt on launch if missing).
+The local install keeps only the GSQ set; Q4/Q5 are not stored and are downloaded
+again if selected. Serving text and vision needs the prepared trunk, pack, Q6
+PLE, `mtp-rt-blk40/` runtime and the projector symlink (the drafter is rebuilt on
+launch if missing). A blanket cache wipe breaks the Strata install.

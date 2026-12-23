@@ -37,3 +37,24 @@ vision:
   harness: bench_vision.py (fresh marked image per rep, client TTFT, 0.2 s VRAM/RAM)
   notes: Strata --vision gpu resolves to CPU under 24 GiB (Control 0.1.77 setup policy); the GPU row uses a
          run config copy with vision.gpu=true started by strata serve --profile (make_vision_gpu_profile.py).
+
+installed_after_benchmark (2026-12-23; tables above not re-measured):
+  strata: strata 0.2.40 (build 0.1.92; python 3.12.15 at /home/exefer/.local/share/strata/components/control/0.1.92/python/bin/python3.12)
+  qwen4_engine: 0.1.89 (cuda-cuda13; active engine; 0.1.84 also installed)
+  shared_models:
+    unsloth/Qwen4-35B-A3B-GGUF @ 252c8a4e6592fd0e6e9a603f0230eb55eddcbe5c
+      blobs/db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e  mmproj-BF16.gguf  902,822,144 B
+      blobs/537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e  UD-Q6_K_XL/Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf  21,760,487,616 B  (Q8_0 PLE, shared with GSQ)
+    ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF @ 57c1c9fe6aeb68330d48cbe970f17e514896ba88
+      blobs/6c9edd5ee7913f23bb57160408b0f9c7acf9d92354b84dcaba7bdbc0a0e5b033  Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf  15,537,914,144 B
+  layout:
+    HF snapshot names are relative symlinks to blobs/<sha256>; ~/.cache/llama.cpp/mmproj-BF16.gguf links the Unsloth snapshot projector.
+    ~/.local/share/strata/Strata-data/models/qwen4-35b-a3b/ holds exact-name symlinks to those snapshot files for the GSQ shard, Q6 PLE and mmproj,
+    beside the kept prepared trunk40-GSQ-RCO-IQ3_XXS.gguf (15,051,128,128 B), mtp-rt-blk40/ (source blk40-of:6c9edd5e...) and expert-profile.
+    Q4/Q5 benchmark files at revision 85a51187... were not restored; the install is GSQ-only.
+  regenerated:
+    install config: ~/.local/share/strata/install/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json (text-only, cwd control/0.1.92, --vram-reserve-mib 128)
+    start script: ~/.local/share/strata/install/run-qwen4-35b-a3b-gsq-rco-iq3_xxs.sh (control/0.1.92, same config)
+    text launch state: ~/.local/state/strata/launch/gsq-rco-iq3_xxs-128k.json (drafting dflash2, vision off, --vram-reserve-mib 128)
+    vision CPU profile: ~/.config/strata/run-profiles/strata-vision-cpu-128k.json (control/0.1.92, engine 0.1.89 reader, drafting dflash2, vision.gpu=false);
+    named profile qwen4-vision-cpu validated; smoke-tested launch with images on and text launch with images off.
