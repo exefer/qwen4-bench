@@ -6,8 +6,9 @@ Benchmark harnesses and raw data for **Qwen4-35B-A3B** on an 8 GiB RTX 3060 Ti
 [`qwen4-35b-a3b-benchmarks.md`](./qwen4-35b-a3b-benchmarks.md).
 
 The tables were measured on Strata 0.2.29 (Control 0.1.77). The local install was
-updated on 2026-12-23 to Strata 0.2.40 (Control 0.1.92, Qwen4 engine 0.1.89); the
-benchmark was not re-run on that build.
+updated on 2026-12-23 to Strata 0.2.40 (Control 0.1.92, Qwen4 engine 0.1.89) and
+on 2026-12-25 to Strata 0.2.42 (Control 0.1.94, Qwen4 engine 0.1.94); the
+benchmark was not re-run on those builds.
 
 ## Use this
 
@@ -46,11 +47,14 @@ circle/square, text, side).
 **Text-only is the primary mode:** keep `--vision off` in the command above. It
 needs no source shard and no profile, and is the simplest thing to restart.
 
-Vision is opt-in. `strata launch --vision gpu` is **silently resolved to the CPU
-reader** on a card under 24 GiB (setup policy in Control 0.1.77); the run config
-records `vision.gpu=false`. The CPU reader is the supported choice; it does not
-touch text speed but stays resident (~1.1 GB RAM) after the first picture. The
-measured GPU path is the same config with `vision.gpu=true`, started with
+Vision is opt-in. In the benchmarked Control 0.1.77, `strata launch --vision gpu`
+is **silently resolved to the CPU reader** on a card under 24 GiB; the run config
+records `vision.gpu=false`. Control 0.1.94 preserves explicit `--vision gpu` as
+`vision.gpu=true` on CUDA; a 2026-12-25 smoke test passed 4/4 vision checks on
+the GPU reader (cold first image 2.7 s; warm ~0.6 s), though it was not fully
+re-benchmarked. The CPU reader is the supported, zero-surprise choice; it does
+not touch text speed but stays resident (~1.1 GB RAM) after the first picture.
+The measured GPU path is the same config with `vision.gpu=true`, started with
 `strata serve --profile`; see the benchmark doc.
 
 The local install keeps the GSQ source shard, the shared Q6_K_XL PLE shard and
@@ -127,7 +131,7 @@ test scene, so no image or prefix cache can hide the encoder work.
 |---|---|
 | llama.cpp | `1.1.1-dev`, build 13088, commit `4f9c6e7` |
 | Strata (benchmark) | 0.2.29 (engine/Control 0.1.77) |
-| Strata (installed 2026-12-23) | 0.2.40 (Control 0.1.92; Qwen4 engine 0.1.89) — not re-benchmarked |
+| Strata (installed 2026-12-25) | 0.2.42 (Control 0.1.94; Qwen4 engine 0.1.94) — not re-benchmarked |
 | GPU / driver | RTX 3060 Ti 8 GiB / 621.73.03, CUDA 13.5 |
 | Sampling | temp 1.0, top_p 0.95, top_k 20, min_p 0.0, seed 42 |
 
@@ -165,6 +169,10 @@ symlinks to content-addressed blobs. SHA-256: GSQ shard 1 `6c9edd5e…`, Q6 PLE
 `537fac73…`, mmproj `db3ccef7…`.
 
 The local install keeps only the GSQ set; Q4/Q5 are not stored and are downloaded
-again if selected. Serving text and vision needs the prepared trunk, pack, Q6
-PLE, `mtp-rt-blk40/` runtime and the projector symlink (the drafter is rebuilt on
-launch if missing). A blanket cache wipe breaks the Strata install.
+again if selected. Leftover Q4/Q5 install configs from the benchmark remain under
+`~/.local/share/strata/install/`; `strata update` reports that it could not
+auto-refresh their stale defaults because those model/pack files are absent,
+which is harmless for the GSQ-only install. Serving text and vision needs the
+prepared trunk, pack, Q6 PLE, `mtp-rt-blk40/` runtime and the projector symlink
+(the drafter is rebuilt on launch if missing). A blanket cache wipe breaks the
+Strata install.

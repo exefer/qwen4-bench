@@ -58,3 +58,19 @@ installed_after_benchmark (2026-12-23; tables above not re-measured):
     text launch state: ~/.local/state/strata/launch/gsq-rco-iq3_xxs-128k.json (drafting dflash2, vision off, --vram-reserve-mib 128)
     vision CPU profile: ~/.config/strata/run-profiles/strata-vision-cpu-128k.json (control/0.1.92, engine 0.1.89 reader, drafting dflash2, vision.gpu=false);
     named profile qwen4-vision-cpu validated; smoke-tested launch with images on and text launch with images off.
+
+installed_after_benchmark_update (2026-12-25; tables above not re-measured):
+  strata: strata 0.2.42 (build 0.1.94; python 3.12.15 at /home/exefer/.local/share/strata/components/control/0.1.94/python/bin/python3.12)
+  qwen4_engine: 0.1.94 (cuda-cuda13; active engine; 0.1.93 also installed)
+  shared_models: unchanged from 2026-12-23 (GSQ shard 1 6c9edd5e..., shared Q6_K_XL PLE 537fac73..., mmproj db3ccef7...)
+  regenerated:
+    install config: ~/.local/share/strata/install/strata-qwen4-35b-a3b-gsq-rco-iq3_xxs.json (text-only, cwd control/0.1.94, --vram-reserve-mib 128)
+    start script: ~/.local/share/strata/install/run-qwen4-35b-a3b-gsq-rco-iq3_xxs.sh (control/0.1.94, same config)
+    text launch state: ~/.local/state/strata/launch/gsq-rco-iq3_xxs-128k.json (drafting dflash2, vision off, --vram-reserve-mib 128, --kv-resident 16384)
+    vision CPU profile: ~/.config/strata/run-profiles/strata-vision-cpu-128k.json (control/0.1.94, engine 0.1.94 reader, drafting dflash2, vision.gpu=false);
+    named profile qwen4-vision-cpu validated; smoke-tested text launch (images off) and CPU-vision launch (images on) on 0.2.42.
+  update_warning: strata update feed 168 reports could not auto-refresh strata-qwen4-35b-a3b-ud-q4_k_xl.json and strata-qwen4-35b-a3b-ud-q5_k_xl.json;
+    both are stale state_epoch=1 untouched configs whose Q4/Q5 model and pack files were removed on the GSQ-only install. Harmless unless Q4/Q5 are restored.
+  behavior_note: Control 0.1.94 keeps explicit --vision gpu as vision.gpu=true on CUDA; smoke-tested 2026-12-25 with images on:
+    strata-vision loaded "on the GPU" (951 MiB), 4/4 vision checks passed, warm TTFT ~0.61 s, cold first image 2.73 s, peak VRAM 7,123 MiB.
+    Not fully re-benchmarked; the measured 0.2.29 GPU row remains a vision.gpu=true profile override made with make_vision_gpu_profile.py.

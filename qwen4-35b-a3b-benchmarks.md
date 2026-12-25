@@ -4,10 +4,12 @@ Measured **2026-12-09** on the same machine, same GGUF files, same 131,072-token
 context; pictures added **2026-12-10** on the same build. Supersedes the
 2026-12-06 numbers; every table below is from the new runs.
 
-**Version note (2026-12-23):** these results were measured on Strata 0.2.29
+**Version note (2026-12-25):** these results were measured on Strata 0.2.29
 (Control 0.1.77). The local install was later updated to Strata 0.2.40 (Control
-0.1.92, Qwen4 engine 0.1.89); the shared-cache model layout and Strata start
-scripts were repaired/regenerated then, without re-running the benchmark.
+0.1.92, Qwen4 engine 0.1.89) on 2026-12-23 and to Strata 0.2.42 (Control 0.1.94,
+Qwen4 engine 0.1.94) on 2026-12-25; the shared-cache model layout and Strata
+start scripts/configs/profiles were repaired/regenerated then, without re-running
+the benchmark.
 
 ## Use this
 
@@ -52,9 +54,12 @@ pick for lower VRAM and better 16k; int8/MTP 3 has the single best 4k number.
 When pictures are wanted, the GPU reader is 5.1× faster than the CPU reader and
 still fits 128k (7,419 MiB while reading; 7,599 idle). The text table does not
 change with the CPU reader enabled (128.4 t/s), and each picture costs ~2.5 s.
-On this 8 GiB card `strata launch --vision gpu` silently falls back to the CPU
-reader (setup's under-24-GiB policy); the GPU path below is the same config with
-`vision.gpu=true`, started via `strata serve --profile`.
+On this 8 GiB card, in the benchmarked Control 0.1.77, `strata launch --vision
+gpu` silently fell back to the CPU reader (setup's under-24-GiB policy); the GPU
+path below is the same config with `vision.gpu=true`, started via `strata serve
+--profile`. Control 0.1.94 instead preserves explicit `--vision gpu` as
+`vision.gpu=true` on CUDA; a 2026-12-25 smoke test passed 4/4 checks on the GPU
+reader (cold 2.73 s; warm ~0.61 s), but it was not fully re-benchmarked.
 
 The CPU reader is the supported, zero-maintenance choice and never slows text.
 The local install keeps the GSQ source shard, Q6 PLE and projector as symlinks to
@@ -71,7 +76,7 @@ download them; the saved `qwen4-vision-cpu` profile remains the simplest switch
 | OS / storage | CachyOS 7.3.8, NVMe |
 | llama.cpp | `1.1.1-dev`, build **13088**, commit `4f9c6e7bfd87` |
 | Strata (benchmark) | **0.2.29**, engine/Control build **0.1.77** |
-| Strata (installed 2026-12-23) | 0.2.40, Control 0.1.92, Qwen4 engine 0.1.89 — not re-benchmarked |
+| Strata (installed 2026-12-25) | 0.2.42, Control 0.1.94, Qwen4 engine 0.1.94 — not re-benchmarked |
 | Context | 131,072 tokens |
 | Sampling | `temp 1.0`, `top_p 0.95`, `top_k 20`, `min_p 0.0`, seed 42 |
 
@@ -147,13 +152,15 @@ this table.
   the next one reloads in 0.62 s while prefill runs (4.1× faster than the CPU).
   Almost all of the warm 0.49 s is the 370-token prefill (~0.40–0.45 s), not the
   encoder.
-- **`strata launch --vision gpu` does not do this on an 8 GiB card.** Setup's
-  `vision_word()` returns `"yes"` for native families (Qwen4 included), so setup
-  applies its under-24-GiB policy: the CPU reader, recorded as
-  `"vision": {"gpu": false, ...}` with no warning. `make_vision_gpu_profile.py`
+- **`strata launch --vision gpu` did not do this on an 8 GiB card under Control
+  0.1.77.** Setup's `vision_word()` returned `"yes"` for native families (Qwen4
+  included), so setup applied its under-24-GiB policy: the CPU reader, recorded
+  as `"vision": {"gpu": false, ...}` with no warning. `make_vision_gpu_profile.py`
   flips that one field in a copy and `strata serve --profile` then starts the same
-  reader with `--gpu` (Control 0.1.77). This is a manual override, not a
-  supported launch flag.
+  reader with `--gpu`. Control 0.1.94 instead keeps explicit `--vision gpu` as
+  `vision.gpu=true` on CUDA; that path passed a 4/4 smoke test on 2026-12-25
+  (cold 2.73 s; warm ~0.61 s), but the measured 0.2.29 GPU row still uses the
+  profile override and this path was not fully re-benchmarked.
 - **The GPU reader fits, but it costs text speed while it is loaded.** The encoder
   holds ~0.9–1.1 GiB; during that window Strata shrinks the expert cache and text
   decode falls from 119–125 to ~102 t/s (−15–20%). The encoder unloads after
@@ -401,9 +408,12 @@ regenerates the tables above from them.
   `--vision cpu` when the model files are present. The local install now keeps
   the GSQ source shard, Q6 PLE and projector as symlinks to the standard caches,
   so `--vision cpu` no longer needs to download them; the saved
-  `qwen4-vision-cpu` profile remains available. On this 8 GiB card `strata
-  launch --vision gpu` is silently resolved to CPU by setup; the measured GPU
-  path needs the profile override above. The reader file is `mmproj-BF16.gguf`
+  `qwen4-vision-cpu` profile remains available. On this 8 GiB card in Control
+  0.1.77, `strata launch --vision gpu` was silently resolved to CPU by setup; the
+  measured GPU path needs the profile override above. Control 0.1.94 instead
+  keeps explicit `--vision gpu` as `vision.gpu=true` on CUDA; a smoke test on
+  2026-12-25 passed 4/4 checks on the GPU reader (cold 2.73 s; warm ~0.61 s),
+  though it was not fully re-benchmarked. The reader file is `mmproj-BF16.gguf`
   (903 MB), linked at `~/.cache/llama.cpp/mmproj-BF16.gguf`.
 - **Dropped**: `UD-IQ3_S` (user request, deleted) and `UD-Q8_K_XL` (cannot fit).
   `UD-IQ4_XS` was skipped for disk/time; it is not needed to establish the ordering.
@@ -413,6 +423,16 @@ regenerates the tables above from them.
   linked them from `~/.cache/llama.cpp` and Strata's model folder, and regenerated
   the Strata start script/config and vision profile. The numbers above were not
   re-measured on 0.2.40.
+- **Update 2026-12-25 (post-benchmark)**: `strata update` installed Strata 0.2.42
+  / Control 0.1.94 / Qwen4 engine 0.1.94. Regenerated the GSQ install config,
+  start script, text launch state and vision CPU profile for the 0.1.94
+  `cwd`/engine paths; smoke-tested text and CPU-vision launches (0.1.94). The
+  leftover Q4/Q5 install configs are stale (`state_epoch` 1) and untouched, so
+  `strata update` still reports "Could not auto-refresh defaults" for them because
+  their model/pack files were removed on the GSQ-only install; harmless unless
+  Q4/Q5 are restored. A `--vision gpu` smoke test on 0.1.94 worked out of the box
+  (4/4 checks; warm TTFT ~0.61 s; peak VRAM 7,123 MiB; cold first image 2.73 s),
+  but the numbers above were not re-measured on 0.2.42.
 
 ## Model files
 
@@ -472,11 +492,13 @@ Serving text and vision needs Strata's prepared trunk, pack, Q6 PLE, the
   templates/tool calls; PPL is the quality metric here.
 - **Flash attention cannot be disabled** with quantized KV (`--fa off` errors:
   quantized V cache requires flash_attn).
-- **The GPU vision path is a profile override, not a supported launch flag.**
-  `strata launch --vision gpu` resolves to the CPU reader on cards under 24 GiB
-  (setup policy, Control 0.1.77) and records `vision.gpu=false`; use
-  `make_vision_gpu_profile.py` + `strata serve --profile`. Re-running
-  `strata launch` overwrites the override.
+- **The GPU vision path was a profile override in the benchmarked Control
+  0.1.77, not a supported launch flag.** `strata launch --vision gpu` resolved to
+  the CPU reader on cards under 24 GiB and recorded `vision.gpu=false`; use
+  `make_vision_gpu_profile.py` + `strata serve --profile`. Control 0.1.94 keeps
+  explicit `--vision gpu` as `vision.gpu=true` on CUDA and passed a 4/4 smoke
+  test (2026-12-25), but that path was not fully re-benchmarked. Re-running
+  `strata launch` overwrites the profile override.
 - **The GPU reader costs text speed while it is loaded.** It holds ~1 GiB of VRAM
   for 120 s after the last picture; the expert cache shrinks and decode falls
   15–20% until it unloads. The CPU reader has no such window, but once started it
