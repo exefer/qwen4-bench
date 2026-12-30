@@ -1,17 +1,26 @@
 #!/usr/bin/env python3
-"""Build a Strata run profile with the picture reader forced onto the GPU.
+"""Legacy helper: build a Strata run profile with the picture reader on GPU.
 
-`strata launch --vision gpu` does not keep the request on a card under 24 GiB:
-setup's `vision_word()` returns "yes" for native families (Qwen4 included), so
-setup chooses the CPU reader and records `"vision": {"gpu": false, ...}` in the
-run config.  Editing that copy and starting it with `strata serve --profile`
-does select the GPU reader (measured 2026-12-10, Control 0.1.77).
+Kept only to reproduce the profile override used before Strata 0.2.47
+(Control 0.1.99).  On 0.2.47 the direct launch flag works natively:
+
+  strata launch --family qwen4-35b-a3b --model GSQ-RCO-IQ3_XXS \
+    --context 131072 --kv fp16 --drafting dflash2 --vision gpu \
+    --set vram-reserve-mib=128 --tune skip --no-tui --yes
+
+Historically (0.2.29 / Control 0.1.77), setup's `vision_word()` returned "yes"
+for native families (Qwen4 included), so setup chose the CPU reader and recorded
+`"vision": {"gpu": false, ...}` even when `--vision gpu` was requested.  Editing
+a config copy and starting it with `strata serve --profile` selected the GPU
+reader (measured 2026-12-10, Control 0.1.77).  Control 0.1.94 kept explicit GPU;
+0.2.47 made GPU vision the default with an elastic reader.
 
 The source config must already carry the reader settings, which a normal
-`strata launch ... --vision cpu` writes.  The state file is never modified.
+`strata launch ... --vision cpu` (or 0.2.47 `--vision gpu`) writes.  The state
+file is never modified.
 
 Usage:
-  python3 make_vision_gpu_profile.py
+  python3 make_vision_gpu_profile.py --config <run-config-with-vision-block>
   strata serve --profile /tmp/opencode/strata-vision-gpu-128k.json --port 8080
 """
 import argparse
@@ -43,8 +52,9 @@ def main():
 
     vision = cfg.get("vision")
     if not isinstance(vision, dict):
-        sys.exit(f"{args.config} has no vision block: run a normal launch with "
-                 "--vision cpu once, stop it, then run this script")
+        sys.exit(f"{args.config} has no vision block: run a launch with "
+                 "--vision gpu (or --vision cpu) once, stop it, then run this script; "
+                 "on Strata 0.2.47+ use --vision gpu directly instead")
 
     vision["gpu"] = True
     vision.pop("threads", None)          # CPU-reader thread count
@@ -68,6 +78,7 @@ def main():
                                  "max_tokens": vision.get("max_tokens"),
                                  "elastic_idle_s": vision.get("elastic_idle_s", 120)}))
     print(f"start with: strata serve --profile {args.out} --port 8080")
+    print("note: legacy helper; Strata 0.2.47+ supports --vision gpu directly")
 
 
 if __name__ == "__main__":
